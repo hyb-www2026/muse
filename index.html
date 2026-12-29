@@ -2689,6 +2689,7 @@ function gridQuery(x, y, radius, cb) {
 }
 var particlePool = [], projectilePool = [];
 function poolSpawnParticle(props) {
+  if (particles.length >= 170) return null; /* v31 粒子池硬上限，满了直接丢弃新粒子 */
   var o = particlePool.pop() || {};
   for (var k in o) delete o[k];
   for (var k2 in props) o[k2] = props[k2];
@@ -2717,7 +2718,9 @@ function perfText() {
     drawMsEma.toFixed(1) + "ms · 实体 " + ent + " · 粒子池 " + particlePool.length +
     " · 弹道池 " + projectilePool.length + " · 特效档 " + Math.round(perfScale * 100) + "%" +
     (runSeedStr ? " · 种子 " + runSeedStr : "") +
-    " · 空间 " + layoutPatternName() + "（可达 " + Math.round(layoutStats.reach * 100) + "%）";
+    " · 空间 " + layoutPatternName() + "（可达 " + Math.round(layoutStats.reach * 100) + "%）" +
+    " · 怪 " + enemies.length + "/" + (typeof aliveCap === "function" ? aliveCap() : "-") +
+    " · 飘字 " + floaters.length + "/26 · 粒子 " + particles.length + "/170 · 金币枚 " + coins.length;
 }
 
 /* ---------- game-ai：感知（黑板，错峰 8Hz/离屏 3Hz）→ 决策（意图）→ 转向（限速+避障+分离） ---------- */
@@ -2955,32 +2958,34 @@ function attackSfx(formId, frac, extra) {
   if (now - lastAtkSfx < 45) return; /* 高攻速节流，防叠爆 */
   lastAtkSfx = now;
   var f = clamp01(frac || 0);
-  /* v29 五武器音色拉开：重炮轰 / 剑气啸 / 环绕嗡 / 远程脆响 / 骑缝章木敲盖印 */
-  if (formId === "charge") {          /* 重炮：低频轰 + 气浪 + 金属尾音 */
+  /* v31 五武器职场音色：打印机轰+进纸 / 裁员大刀啸+纸响 / 工牌刷卡滴 / 钉钉提示音 / 骑缝章盖印 */
+  if (formId === "charge") {          /* 打印机重炮：轰 + 进纸沙沙 + 卡纸警报 */
     tone(150 + 60 * f, 34, 0.32 + 0.16 * f, "sine", 0.20 + 0.14 * f);
     noiseSfx(0.26 + 0.12 * f, 0.13 + 0.09 * f, "lowpass", 900, 100);
+    noiseSfx(0.2, 0.07, "bandpass", 3200, 1400, 0.03); /* 进纸声 */
     tone(240 + 120 * f, 90, 0.18, "triangle", 0.07);
-    if (f >= 1) tone(880, 1760, 0.14, "triangle", 0.06, 0.02);
-  } else if (formId === "melee") {    /* 剑气：三段音高递升，第三段大剑气低啸 */
+    if (f >= 1) { tone(880, 880, 0.09, "square", 0.045, 0.02); tone(880, 880, 0.09, "square", 0.045, 0.13); } /* 卡纸双蜂鸣 */
+  } else if (formId === "melee") {    /* 裁员大刀：三段音高递升 + 纸张撕裂 */
     var stp = extra || 0;
     noiseSfx(0.18 + stp * 0.05, 0.10 + stp * 0.03, "bandpass", 2600 + stp * 700, 420);
+    noiseSfx(0.1, 0.05 + stp * 0.02, "highpass", 3800, 6000, 0.02); /* 通知单撕纸 */
     tone(760 + stp * 260, 240, 0.15 + stp * 0.06, "triangle", 0.055 + stp * 0.02);
-    tone(1500 + stp * 420, 1100, 0.09, "sine", 0.03, 0.03);
     if (stp === 2) tone(196, 82, 0.26, "sine", 0.12);
-  } else if (formId === "orbit") {    /* 环绕：双音嗡鸣 + 风声 */
-    tone(185, 277, 0.16, "sawtooth", 0.038);
-    tone(370, 554, 0.14, "sine", 0.04);
+  } else if (formId === "orbit") {    /* 工牌飞刃：刷卡滴 + 挂绳风声 */
+    tone(1568, 1568, 0.07, "sine", 0.05);          /* 刷卡「滴」 */
+    tone(2093, 2093, 0.06, "sine", 0.032, 0.055);
     noiseSfx(0.12, 0.035, "bandpass", 900, 1600);
-  } else if (formId === "stamp") {    /* 骑缝章：木柄敲击 + 纸面啪 */
+  } else if (formId === "stamp") {    /* 骑缝章：木柄敲击 + 纸面啪 + 印泥闷响 */
     tone(210, 72, 0.13, "square", 0.11);
     tone(420, 160, 0.08, "triangle", 0.06);
     noiseSfx(0.07, 0.09, "bandpass", 1400, 700);
-  } else {                            /* 远程：蓄满狙击是闷雷枪声，跑射是脆响 */
+    tone(98, 58, 0.16, "sine", 0.09, 0.015);
+  } else {                            /* 钉钉已读枪：提示音双音 + 已读回执叮 */
     var sc = extra || 0;
-    noiseSfx(0.06 + sc * 0.1, 0.085 + sc * 0.07, "highpass", 2200 - sc * 900, 5200 - sc * 2400);
-    tone(1180 - sc * 520, 380, 0.08 + sc * 0.08, "square", 0.05 + sc * 0.04);
-    tone(2093, 1568, 0.06, "sine", 0.035, 0.035);
-    if (sc >= 0.65) tone(1568, 2093, 0.1, "triangle", 0.045, 0.02); /* 弱点锁定叮 */
+    tone(1318, 1318, 0.09, "sine", 0.055);                       /* 钉—— */
+    tone(1760, 1760, 0.11, "sine", 0.05, 0.085);                 /* ——钉 */
+    noiseSfx(0.05 + sc * 0.08, 0.05 + sc * 0.05, "highpass", 2600 - sc * 900, 5200 - sc * 2400);
+    if (sc >= 0.65) tone(2349, 2349, 0.12, "triangle", 0.05, 0.16); /* 已读锁定回执 */
   }
 }
 function moduleSfx(kind) {
@@ -3066,21 +3071,21 @@ function stopBgm() { if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
 /* v30 五武器身份重构：每把一个核心动词+专属资源/节奏/站位，DPS 接近、手感天差地别。
    狙击=站定蓄势弱点暴击 / 剑气=三段连招越打越快 / 飞刃=半径博弈 / 重炮=分档蓄力霸体一炮 / 骑缝章=叠印引爆控场 */
 var FORMS = {
-  ranged: { id: "ranged", name: "远程弹道", icon: "弹", verb: "狙", dmg: 16, interval: 0.34, projSpeed: 830, projLife: 1.3, projR: 7, basePierce: 0,
-    wand: { cap: 4, mana: 105, regen: 50, delay: 0.18, recharge: 0.15, spread: 2.5, shotCost: 5, noun: "手炮" },
-    desc: "【狙】站定蓄势，蓄满远距弱点必暴；跑射散布大。拉开站桩点名。" },
-  melee: { id: "melee", name: "近战剑气", icon: "剑", verb: "连", dmg: 20, interval: 0.50, projSpeed: 560, projLife: 0.42, projR: 23, basePierce: 1,
-    wand: { cap: 4, mana: 110, regen: 44, delay: 0.30, recharge: 0.20, spread: 7, shotCost: 8, noun: "长剑" },
-    desc: "【连】三段连招，第三挥大剑气穿一排，越连越快，贴身回精力。贴脸别停手。" },
-  orbit: { id: "orbit", name: "环绕飞刃", icon: "刃", verb: "绞", dmg: 26, interval: 0.32, projSpeed: 0, projLife: 0, projR: 16, basePierce: 0,
-    wand: { cap: 4, mana: 125, regen: 46, delay: 0.14, recharge: 0.12, spread: 0, shotCost: 0, drain: 17, noun: "飞刃" },
-    desc: "【绞】按住收缩绞杀攒护盾，松手扩张清场。钻怪堆呼吸打法。" },
-  charge: { id: "charge", name: "蓄力重炮", icon: "炮", verb: "轰", dmg: 26, interval: 0.54, projSpeed: 640, projLife: 1.25, projR: 12, basePierce: 1,
-    wand: { cap: 4, mana: 130, regen: 42, delay: 0.32, recharge: 0.22, spread: 1.5, shotCost: 17, noun: "重炮" },
-    desc: "【轰】蓄力三档：速射/穿透/满蓄震波，蓄过半霸体。顶怪蓄满一炮定音。" },
+  ranged: { id: "ranged", name: "钉钉已读狙击枪", icon: "钉", verb: "狙", dmg: 16, interval: 0.34, projSpeed: 830, projLife: 1.3, projR: 7, basePierce: 0,
+    wand: { cap: 4, mana: 105, regen: 50, delay: 0.18, recharge: 0.15, spread: 2.5, shotCost: 5, noun: "已读枪" },
+    desc: "【狙】消息轰炸：站定蓄势，蓄满一发「已读」弱点必暴，装死也得回；跑射散布大。拉开站桩点名催回复。" },
+  melee: { id: "melee", name: "裁员大刀", icon: "裁", verb: "连", dmg: 20, interval: 0.50, projSpeed: 560, projLife: 0.42, projR: 23, basePierce: 1,
+    wand: { cap: 4, mana: 110, regen: 44, delay: 0.30, recharge: 0.20, spread: 7, shotCost: 8, noun: "裁员刀" },
+    desc: "【连】周报剑气三段连招，第三刀「优化通知」大剑气穿一排，越连越快，贴身回精力。贴脸别停手，刀刀是通知。" },
+  orbit: { id: "orbit", name: "工牌飞刃", icon: "牌", verb: "绞", dmg: 26, interval: 0.32, projSpeed: 0, projLife: 0, projR: 16, basePierce: 0,
+    wand: { cap: 4, mana: 125, regen: 46, delay: 0.14, recharge: 0.12, spread: 0, shotCost: 0, drain: 17, noun: "工牌" },
+    desc: "【绞】工牌挂绳甩成环，会议纪要跟着绕：按住收缩绞杀攒护盾，松手扩张清场。钻怪堆呼吸打法，刷脸也刷怪。" },
+  charge: { id: "charge", name: "打印机重炮", icon: "打", verb: "轰", dmg: 26, interval: 0.54, projSpeed: 640, projLife: 1.25, projR: 12, basePierce: 1,
+    wand: { cap: 4, mana: 130, regen: 42, delay: 0.32, recharge: 0.22, spread: 1.5, shotCost: 17, noun: "打印机" },
+    desc: "【轰】需求炮蓄力三档打印：速射/穿透/满蓄卡纸大爆炸，蓄过半霸体。顶怪蓄满，一整摞需求单糊脸。" },
   stamp: { id: "stamp", name: "骑缝章·震击", icon: "章", verb: "印", dmg: 18, interval: 0.42, projSpeed: 540, projLife: 0.66, projR: 20, basePierce: 1,
     wand: { cap: 4, mana: 115, regen: 46, delay: 0.22, recharge: 0.18, spread: 2, shotCost: 9, noun: "骑缝章" },
-    desc: "【印】盖章叠印三层引爆，震波击退清弹。站桩控场专盖精英。" }
+    desc: "【印】财务骑缝章：盖章叠印三层引爆，震波击退清弹。站桩控场专盖精英，报销单一张不漏。" }
 };
 
 /* v10 角色身份：借「角色改打法」，但适配我们的立法/经济/参与感——
@@ -3098,7 +3103,7 @@ function roleCfg() { return ROLES[roleId] || ROLES.intern; }
 var UPGRADES = [
   { id: "count", name: "数量 +1", icon: "数", meme: false, max: 6,
     desc: "攻击数量永久 +1。简单粗暴，叠满就是弹幕本幕。",
-    trans: { ranged: "多一发子弹", melee: "多一道剑气", orbit: "多一把环绕飞刃", charge: "多一门并联炮管，蓄力同发多一发重炮弹" } },
+    trans: { ranged: "多发一条已读消息", melee: "多挥一道周报剑气", orbit: "多一张工牌绕身", charge: "多一台并联打印机，蓄力同发多一摞需求单" } },
   { id: "explosion", name: "爆炸", icon: "爆", meme: false, max: 5,
     desc: "命中时产生爆炸，对周围敌人造成范围伤害。叠得越多炸得越圆。",
     trans: { ranged: "子弹命中爆炸", melee: "斩击落点冲击波", orbit: "飞刃命中爆炸，移动雷区", charge: "重炮弹命中爆炸，满蓄爆裂再叠一层" } },
@@ -4148,8 +4153,8 @@ function priceMul() {
      40 万花不完的问题从价格端解决）+ 红头文件代价 */
   return Math.pow(1.2, lawN("overtime")) * Math.pow(1.15, lawN("weekly")) *
     Math.pow(1.15, lawN("betgold")) * /* 《绩效对赌》商店 +15% */
-    (1 + 0.16 * Math.max(0, room - 2) + (endless ? 0.10 * endlessLevel() : 0)) *
-    (1 + Math.min(1.8, gold / 1100)) * /* 持金压力：钱越多越贵，逼你花/熔 */
+    (1 + 0.16 * Math.max(0, room - 2) + (endless ? 0.17 * endlessLevel() : 0)) *
+    (1 + Math.min(3.4, gold / 650)) * /* v31 持金压力加重：9000 金币时价格约 ×4.4，逼花/熔 */
     (hasCurio("badge") ? 0.85 : 1) * (hasCurio("redseal") ? 1.25 : 1) * (S ? S.priceMul : 1) *
     (roleId === "veteran" ? 0.9 : 1); /* 老油条商店价格 -10% */
 }
@@ -4692,10 +4697,25 @@ function checkContracts(announce) {
   });
 }
 function sourceLabel(x, y, text, color, key, size) {
+  /* v31 来源标签合并节流：同源 1.6 秒只留最新一条（原地改字），全局同时最多 6 条 */
   var now = performance.now();
-  if (labelAt[key] && now - labelAt[key] < 850) return;
+  for (var i = floaters.length - 1; i >= 0; i--) {
+    if (floaters[i]._srcKey === key) {
+      if (now - (labelAt[key] || 0) < 1600) {
+        floaters[i].text = text; floaters[i].x = x; floaters[i].y = y - 14;
+        floaters[i].t = Math.min(floaters[i].t, 0.25);
+        labelAt[key] = now;
+        return;
+      }
+      break;
+    }
+  }
+  if (now - (labelAt[key] || 0) < 1600) return;
+  var srcCount = 0;
+  for (var j = 0; j < floaters.length; j++) if (floaters[j]._srcKey) srcCount++;
+  if (srcCount >= 6) return;
   labelAt[key] = now;
-  floater(x, y, text, color, size || 15);
+  floater(x, y, text, color, size || 15, key);
 }
 function chainLightning(from, jumps, dmg, label) {
   var hit = {}; hit[from.id] = 1;
@@ -5508,7 +5528,11 @@ $("buildnext").addEventListener("click", function () {
 });
 $("buildchips").addEventListener("scroll", updateBuildNav);
 window.addEventListener("resize", updateBuildNav);
+var streakAt31 = {}, bannerAt31 = {};
 function showStreak(text) {
+  var now31 = performance.now();
+  if (now31 - (streakAt31[text] || 0) < 5000) return; /* v31 同类大字 5 秒一次（借景杀怪不再刷屏） */
+  streakAt31[text] = now31;
   var el = $("streak");
   el.textContent = text;
   el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
@@ -5522,6 +5546,11 @@ function showTutorial(t, ms) {
   tutorialTimer = setTimeout(function () { el.classList.remove("show"); }, ms || 7000);
 }
 function banner(main, sub) {
+  var cat31 = String(main).replace(/[0-9]+/g, "#");
+  var nowB31 = performance.now();
+  var important31 = /登场|狂暴|倒下|引用|第 .* 波|需求又改|开始认真/.test(main);
+  if (!important31 && nowB31 - (bannerAt31[cat31] || 0) < 5000) return; /* v31 横幅同类 5 秒冷却，关键播报不拦 */
+  bannerAt31[cat31] = nowB31;
   var b = $("banner");
   b.innerHTML = main + (sub ? "<small>" + sub + "</small>" : "");
   b.classList.remove("show"); void b.offsetWidth; b.classList.add("show");
@@ -6168,6 +6197,8 @@ var SPAWN_WEIGHTS = { /* [贴贴, 喷子, 加班牛] 各地牢敌人倾向不同
 };
 function pickSpawnType() {
   var w = (SPAWN_WEIGHTS[theme.id] || SPAWN_WEIGHTS.entrance).slice();
+  var eL = endlessLevel();
+  if (endless) { w[1] *= 1 + Math.min(1.1, eL * 0.07); w[2] *= 1 + Math.min(0.8, eL * 0.05); } /* v31 无尽远程弹幕密度涨 */
   if (waveElapsed < 5) { w[1] *= 0.35; w[2] = 0; }        /* 开波先热身，不贴脸喷 */
   if (room <= 1 && theme.id === "entrance") w[2] = 0;
   /* 新敌人逐步加入：第 2 波自爆怪+KPI怪，第 3 波头盔怪+分裂怪+会议怪，之后权重加大。
@@ -6193,9 +6224,9 @@ function pickSpawnType() {
     ["outsource", theme.id === "boss" || countType("outsource") >= 3 ? 0 : room >= 2 ? affW("outsource", 10) : 0],
     ["inspector", theme.id === "boss" || countType("inspector") >= 1 ? 0 : room >= 3 ? affW("inspector", 7) : 0],
     ["cooler", theme.id === "boss" || countType("cooler") >= 1 ? 0 : room >= 3 ? affW("cooler", 7) : 0],
-    ["bomber", room >= 2 ? (room >= 4 ? 16 : 15) : 0],
+    ["bomber", room >= 2 ? (room >= 4 ? 16 + eL * 0.5 : 15) : 0],
     ["helmet", room >= 3 ? (room >= 4 ? 14 : 12) : 0],
-    ["splitter", room >= 3 ? (room >= 4 ? 14 : 10) : 0],
+    ["splitter", room >= 3 ? (room >= 4 ? 14 + eL * 0.4 : 10) : 0],
     ["kpi", theme.id === "boss" || kpiN >= 4 ? 0 : room >= 2 ? (room >= 4 ? 12 : 10) : 0],
     ["meeting", theme.id === "boss" || meetingN >= 2 ? 0 : room >= 3 ? (room >= 4 ? 10 : 8) : 0],
     ["thief", theme.id === "boss" || thiefN >= 2 ? 0 : room >= 2 ? 7 : 0]
@@ -6207,7 +6238,14 @@ function pickSpawnType() {
   for (var i = 0; i < pool.length; i++) { roll -= pool[i][1]; if (roll < 0) return pool[i][0]; }
   return "chaser";
 }
-function aliveCap() { return Math.min(48, Math.round((theme.id === "boss" ? 9 + Math.min(6, endlessLevel()) : Math.min(42, 17 + room * 3)) * spawnMulNow())); } /* v29 同屏上限提高，怪量+30% 真看得见 */
+function aliveCap() {
+  /* v31 无尽满屏压力：同屏上限随无尽波次涨（19波≈64只），普通后段也加压；上限封顶防卡 */
+  var L = endlessLevel();
+  var base = theme.id === "boss" ? 12 + Math.min(16, L * 1.2)
+    : endless ? Math.min(68, 36 + L * 2.1)
+    : Math.min(46, 19 + room * 5.5);
+  return Math.min(76, Math.round(base * spawnMulNow()));
+}
 /* 每波节奏曲线：开场稀疏热身 -> 中段峰值 -> 尾段事件/精英 -> 喘息清场。
    不是整波恒定间隔（flat pacing 会麻木），强度要有起伏。 */
 function wavePhase() {
@@ -6216,22 +6254,29 @@ function wavePhase() {
   return frac < 0.18 ? "opening" : frac < 0.62 ? "peak" : frac < 0.85 ? "event" : "breathing";
 }
 function spawnInterval() {
-  var base = [1.5, 1.24, 1.02, 0.86, 3.8][clamp(room, 1, 5) - 1]; /* v29 刷怪更密 */
-  if (theme.id === "elite") base *= 1.18;
+  /* v31 修根源 bug：旧版 room>=5 一律用 Boss 波间隔 3.8s，无尽非 Boss 波也中招→场上没怪。
+     改按 5 波一轮的位置取基础间隔，无尽再指数缩短（19波峰值约 0.16s 一批） */
+  var cyc = ((room - 1) % 5) + 1;
+  var base = theme.id === "boss" ? 2.4 : [1.35, 1.05, 0.88, 0.72, 0.72][cyc - 1];
+  if (theme.id === "elite") base *= 1.1;
   if (theme.id === "ice") base *= 1.06;
-  if (endless) base *= Math.pow(0.94, endlessLevel()); /* 无尽刷怪越来越密 */
-  var phaseMul = { opening: 1.45, peak: 0.82, event: 1.05, breathing: 1.9 }[wavePhase()];
-  return base * phaseMul * rand(0.85, 1.15) / spawnMulNow();
+  if (endless) base *= Math.max(0.26, Math.pow(0.905, endlessLevel()));
+  var phaseMul = { opening: 1.25, peak: 0.78, event: 0.95, breathing: 1.45 }[wavePhase()];
+  return Math.max(0.14, base * phaseMul * rand(0.85, 1.15) / spawnMulNow());
 }
 function spawnBatch() {
-  if (theme.id === "boss") return Math.random() < 0.4 ? 2 : 1;
+  var L = endlessLevel();
+  if (theme.id === "boss") return 1 + (Math.random() < 0.45 + Math.min(0.4, L * 0.03) ? 1 : 0) + (L >= 10 && Math.random() < 0.5 ? 1 : 0);
   var phase = wavePhase();
-  var extra29 = (spawnMulNow() >= 1.28 && phase === "peak") ? 1 : 0; /* 怪量加成在批量上也兑现 */
-  if (phase === "opening" || phase === "breathing") return 1 + (extra29 && Math.random() < 0.5 ? 1 : 0);
-  if (room === 1) return (waveElapsed > 12 && Math.random() < 0.55 ? 2 : 1) + extra29;
-  if (room === 2) return (Math.random() < 0.7 ? 2 : 1) + extra29;
-  if (room === 3) return (Math.random() < 0.45 ? 3 : 2) + extra29;
-  return (Math.random() < 0.6 ? 3 : 2) + extra29;
+  var extra29 = (spawnMulNow() >= 1.28 && phase === "peak") ? 1 : 0;
+  var endlessExtra = endless ? Math.min(3, Math.floor(L / 4)) : 0; /* 无尽批量随波次涨 */
+  if (phase === "opening" || phase === "breathing")
+    return 1 + endlessExtra + (extra29 && Math.random() < 0.5 ? 1 : 0);
+  var cyc = endless ? 5 : room;
+  if (cyc === 1) return (waveElapsed > 12 && Math.random() < 0.55 ? 2 : 1) + extra29;
+  if (cyc === 2) return (Math.random() < 0.7 ? 2 : 1) + extra29;
+  if (cyc === 3) return (Math.random() < 0.45 ? 3 : 2) + extra29;
+  return (Math.random() < 0.65 ? 3 : 2) + extra29 + endlessExtra;
 }
 function queuePortal(type) {
   var p = type === "boss"
@@ -6567,8 +6612,11 @@ function enterRoom(r, themeId) {
   resetInputState(); atkBuffer = keepAtkBuffer;
   state = "playing";
   /* 开波先来几只热场，之后持续刷 */
-  if (theme.id === "boss") { queuePortal("boss"); queuePortal("chaser"); queuePortal("chaser"); }
-  else if (theme.id !== "shop") { queuePortal("chaser"); queuePortal("chaser"); } /* 开场稀疏热身，峰值在中段 */
+  if (theme.id === "boss") { queuePortal("boss"); queuePortal("chaser"); queuePortal("chaser"); if (endless) queuePortal("shooter"); }
+  else if (theme.id !== "shop") {
+    var openN = endless ? Math.min(12, 5 + Math.floor(endlessLevel() / 2)) : 2; /* v31 无尽开场就压上来 */
+    for (var oi2 = 0; oi2 < openN; oi2++) queuePortal(oi2 % 3 === 2 ? "shooter" : "chaser");
+  }
   showOverlay(null);
   playSceneAnim("intro", "第 " + r + " 波 · " + theme.name); /* 每波开局换一种揭幕动画 */
   banner("第 " + r + " 波" + (endless ? " · 无尽" : "") + " · " + theme.name, "【本图机制】" + (theme.mech || theme.risk) + " · " + (theme.id === "boss" ? waveDuration() + " 秒内击杀" + (endless ? "强化版甲方爸爸！" : "甲方爸爸！") : theme.id === "shop" ? theme.risk : waveDuration() + " 秒 · 杀得越多金币越多") + (currentDoor ? " · 门后金币双倍，怪也更多" : "") + (waveEvent ? " · ⚠ " + waveEvent.banner : "") +
@@ -6697,24 +6745,32 @@ function teachNewEnemy(e) {
 }
 function spawnEnemy(type, posOverride, forceElite) {
   var t = ENEMY_TYPES[type];
+  var eliteChance31 = diffCfg().eliteChance + pactCfg().elite +
+    (endless ? Math.min(0.24, 0.03 + endlessLevel() * 0.014) : room >= 4 ? 0.07 : room === 3 ? 0.04 : 0);
   var elite = type !== "boss" && type !== "treasure" && type !== "thief" && lawN("flat") === 0 &&
-    (forceElite || theme.id === "elite" || Math.random() < diffCfg().eliteChance + pactCfg().elite);
+    (forceElite || theme.id === "elite" || Math.random() < eliteChance31);
   /* 《扁平化管理》：精英降为普通员工；精英地牢的地形加成也压平一截，奖励保留一部分 */
   var mod = (theme.id === "elite" && lawN("flat") > 0)
     ? { hp: 1.15, speed: 1, dmg: 1, gold: 1.4, size: 1.05, shootCd: 0.95 }
     : (THEME_ENEMY[theme.id] || THEME_ENEMY.entrance);
   var progress = clamp(waveElapsed / Math.max(1, waveDuration()), 0, 1);
   var hpMul = (type !== "boss" && !elite ? Math.pow(1.18, lawN("elimination")) : 1) * (1 + 0.16 * (Math.min(room, 5) - 1)) * Math.pow(1.08, lawN("stock")) * (type === "boss" ? 1 : mod.hp) * (type === "boss" ? 1 : 1 + 0.22 * progress) * Math.pow(1.15, lawN("flex")) * Math.pow(1.10, lawN("union")) * diffCfg().hp * Math.pow(0.8, lawN("team")) * pactCfg().hp; /* 试炼契约怪血 */
-  if (endless) hpMul *= type === "boss"
-    ? Math.pow(1.55, Math.max(0, room / 5 - 1)) /* 强化版甲方按 Boss 轮次涨：第10波×1.55，第15波×2.4 */
-    : Math.pow(1.20, endlessLevel()); /* 无尽小怪血量逐波递增 */
+  if (endless && type !== "boss") hpMul *= Math.pow(1.215, endlessLevel()); /* v31 无尽小怪血指数涨，构筑成长跟得上才活 */
+  if (type === "boss") {
+    /* v31 Boss 血量双缩放：波次轮次 × 玩家预估 DPS，保证不能几秒倒（目标存活 35-55 秒） */
+    var bossRound31 = Math.max(1, Math.round(room / 5));
+    var estDps31 = 120;
+    try { estDps31 = Math.max(90, dpsBreakdown(S).total); } catch (e31) {}
+    var targetHp31 = estDps31 * (endless ? 34 + Math.min(14, bossRound31 * 2.5) : 32); /* Boss 波限时 70s，留躲弹/无敌演出时间 */
+    hpMul = Math.max(Math.pow(1.55, Math.max(0, bossRound31 - 1)), targetHp31 / t.hp);
+  }
   var p = posOverride || (type === "boss" ? { x: clamp(player.x + 640, 120, WORLD_W - 120), y: WORLD_H * 0.5 } : spawnPos());
   var e = {
     id: eid++, type: type, elite: elite, name: (elite ? "精英·" : "") + t.name,
     x: p.x, y: p.y, vx: 0, vy: 0, r: t.r * (type === "boss" ? 1 : mod.size),
     hp: Math.round(t.hp * hpMul), maxhp: Math.round(t.hp * hpMul),
-    speed: t.speed * rand(0.9, 1.1) * (type === "boss" ? 1 : mod.speed) * (type === "boss" ? 1 : (0.84 + 0.06 * (Math.min(room, 5) - 1)) * (1 + 0.08 * progress)) * enemySpeedMul() * (endless ? Math.min(1.35, 1 + 0.03 * endlessLevel()) : 1),
-    dmg: t.dmg + (type === "boss" ? 0 : mod.dmg) + (type === "boss" ? 0 : Math.floor((Math.min(room, 5) - 1) / 2)) + (endless ? Math.floor(endlessLevel() * 0.8) + (type === "boss" ? 3 * Math.max(0, room / 5 - 1) : 0) : 0),
+    speed: t.speed * rand(0.9, 1.1) * (type === "boss" ? 1 : mod.speed) * (type === "boss" ? 1 : (0.84 + 0.06 * (Math.min(room, 5) - 1)) * (1 + 0.08 * progress)) * enemySpeedMul() * (endless ? Math.min(1.52, 1 + 0.037 * endlessLevel()) : 1),
+    dmg: t.dmg + (type === "boss" ? 0 : mod.dmg) + (type === "boss" ? 0 : Math.floor((Math.min(room, 5) - 1) / 2)) + (endless ? Math.floor(endlessLevel() * 1.15) + (type === "boss" ? 4 * Math.max(0, Math.round(room / 5) - 1) : 0) : 0),
     gold: [Math.round(t.gold[0] * mod.gold), Math.round(t.gold[1] * mod.gold)],
     shootCdMul: mod.shootCd,
     flash: 0, squash: 0, touchCd: 0, atkWindup: 0, atkRecover: 0, shootWindup: 0, shootCd: rand(1.2, 2.2), chargeT: rand(2.4, 3.6), chargeState: 0, chargeVx: 0, chargeVy: 0,
@@ -6726,7 +6782,7 @@ function spawnEnemy(type, posOverride, forceElite) {
     spawnT: type === "boss" ? 1.15 : 0.55, bossIntroT: type === "boss" ? 1.15 : 0,
     lean: 0, prevX: p.x, prevY: p.y,
     spiralLeft: 0, spiralT: 0, spiralAngle: 0,
-    speech: Math.random() < 0.45 ? t.quips[irand(0, t.quips.length - 1)] : "", speechT: rand(1.4, 2.4),
+    speech: Math.random() < (enemies.length > 18 ? 0.08 : 0.3) ? t.quips[irand(0, t.quips.length - 1)] : "", speechT: rand(1.2, 1.9),
     wob: rand(0, 6.28), bossT: 2.6, bossPhase: 0, citeT: 6.5, citePending: null,
     escapeT: 13, wanderA: rand(0, 6.283), stolen: 0, fleeing: false,
     meetCd: rand(2.6, 4.2), meetT: 0, meetDmg: 0, buffT: 0, eventElite: false,
@@ -6754,13 +6810,21 @@ function spawnEnemy(type, posOverride, forceElite) {
   particles.push({ puddle: true, x: p.x, y: p.y, r: e.r * 1.15, t: 0, life: type === "boss" ? 1.5 : 0.8, vx: 0, vy: 0, color: "#18110b" });
   if (type === "boss") {
     bossRef = e; beep(110, 0.5, "sawtooth", 0.07, -40);
-    var bn0 = document.querySelector("#bossbar .bname"); if (bn0) bn0.textContent = endless ? "强化版甲方爸爸 · 无尽第 " + endlessLevel() + " 波" : "甲方爸爸";
-    if (endless) e.name = "强化版甲方爸爸";
-    e.speech = "需求来了！都给我改！"; e.speechT = 2.3;
+    /* v31 无尽 Boss 每 5 波换一位：甲方爸爸→总监→董事长，技能侧重不同 */
+    var bRound = Math.max(1, Math.round(room / 5));
+    e.bossVariant = !endless ? "client" : bRound % 3 === 1 ? "client" : bRound % 3 === 2 ? "director" : "chairman";
+    e.bossName31 = e.bossVariant === "director" ? "总监" : e.bossVariant === "chairman" ? "董事长" : "甲方爸爸";
+    if (e.bossVariant === "director") { e.speed *= 1.18; e.citeT = 4.2; }        /* 总监：快、引用勤、召唤多 */
+    if (e.bossVariant === "chairman") { e.r *= 1.16; e.baseR = e.r; e.dmg += 4; } /* 董事长：大、疼、弹幕密 */
+    e.name = (endless && bRound > 1 ? "强化版" : "") + e.bossName31;
+    var bn0 = document.querySelector("#bossbar .bname");
+    if (bn0) bn0.textContent = e.name + (endless ? " · 无尽第 " + endlessLevel() + " 波" : "");
+    e.speech = e.bossVariant === "director" ? "方案重做！今晚汇报！" : e.bossVariant === "chairman" ? "这点业绩，也配下班？" : "需求来了！都给我改！";
+    e.speechT = 2.3;
     particles.push({ ring: true, x: p.x, y: p.y, r: 14, maxR: 250, t: 0, life: 0.62, color: "#8e3324", vx: 0, vy: 0 });
     particles.push({ ring: true, x: p.x, y: p.y, r: 8, maxR: 165, t: 0, life: 0.5, color: "#2b1e12", vx: 0, vy: 0 });
     burst(p.x, p.y + 30, "#2b1e12", 34, 330);
-    banner("甲方爸爸登场！", "落地冲击波之后开始改需求——盯好冲刺预警，他还会引用你的法则");
+    banner(e.bossName31 + "登场！", "落地冲击波之后开始改需求——盯好冲刺预警，他还会引用你的法则" + (e.bossVariant === "director" ? "；总监召唤和引用都更勤" : e.bossVariant === "chairman" ? "；董事长弹幕更密、砸得更疼" : ""));
     feedback("large", p.x, p.y, "#ff7a59", { parts: 0 }); /* Boss 登场 large */
   }
   return e;
@@ -6814,7 +6878,7 @@ function nearestEnemy(x, y, maxD, exclude, requireLos) {
   }
   return best;
 }
-function floater(x, y, text, color, size) {
+function floater(x, y, text, color, size, srcKey) {
   if (simMode) return;
   /* 伤害数字合并：同屏近处纯数字飘字累加成大字，不刷屏不卡 */
   var num = /^(暴击 )?(\d+)$/.exec(String(text));
@@ -6832,10 +6896,20 @@ function floater(x, y, text, color, size) {
       }
     }
   }
+  /* v31 非数字飘字同文合并：同屏已有同文就刷新它，不再叠一排 */
+  if (!num) {
+    for (var di = floaters.length - 1; di >= 0; di--) {
+      if (floaters[di].text === text && floaters[di].t < 0.6) {
+        floaters[di].x = x; floaters[di].y = y - 14; floaters[di].t = 0;
+        return;
+      }
+    }
+  }
   var fl = { x: x + rand(-8, 8), y: y - 14, vy: -96, text: text, color: color || "#fff", size: size || 16, t: 0, life: 0.95 };
   if (num) { fl._num = parseInt(num[2], 10); fl._crit = !!num[1]; }
+  if (srcKey) fl._srcKey = srcKey;
   floaters.push(fl);
-  var cap = perfScale < 0.6 ? 24 : 40;
+  var cap = perfScale < 0.6 ? 16 : 26; /* v31 飘字上限再降 */
   while (floaters.length > cap) floaters.shift();
 }
 function sparks(x, y, angle, color, n, spd) {
@@ -6844,7 +6918,7 @@ function sparks(x, y, angle, color, n, spd) {
     var a = angle + rand(-0.75, 0.75), s = rand(spd * 0.45, spd);
     poolSpawnParticle({ spark: true, x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: rand(0.12, 0.28), color: color, r: rand(1.6, 2.8) });
   }
-  if (particles.length > 260) particles.splice(0, particles.length - 260);
+  if (particles.length > 170) particles.splice(0, particles.length - 170);
 }
 var perfScale = 1, frameEmaMs = 16.7, perfTick = 0; /* 性能自适应：掉帧自动降粒子/飘字 */
 var lastHitSfx = 0;
@@ -6879,11 +6953,15 @@ function burst(x, y, color, n, spd) {
     var a = rand(0, 6.283), s = rand(spd * 0.25, spd);
     poolSpawnParticle({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, t: 0, life: rand(0.3, 0.72), color: color, r: rand(2, 4.5), grav: Math.random() < 0.5 ? 460 : 0 });
   }
-  if (particles.length > 260) particles.splice(0, particles.length - 260);
+  if (particles.length > 170) particles.splice(0, particles.length - 170);
 }
 function damageEnemy(e, dmg, opts) {
   opts = opts || {};
   if (e.hp <= 0) return;
+  if (e.type === "boss" && e.phaseInvulnT > 0) { /* v31 阶段转换无敌演出：打上去只弹「改需求中」 */
+    sourceLabel(e.x, e.y - e.r - 34, "改需求中…打不动！", "#ffd98a", "boss-invuln", 15);
+    return;
+  }
   var crit = !!opts.crit;
   /* 头盔怪：头盔挡一次爆炸或暴击，打飞的头盔砸向队友 */
   if (e.helmet && (crit || opts.explosion)) {
@@ -7099,7 +7177,7 @@ function killEnemy(e) {
     addGold(3, true);
     energy = Math.min(weaponStats().manaMax, energy + 6);
     if (propKillMsgCd <= 0) {
-      propKillMsgCd = 2.5;
+      propKillMsgCd = 6; /* v31 借景播报 6 秒一次，赏金回气照常每杀给 */
       floater(player.x, player.y - 64, "借景杀怪！" + propCredit.name + "立功 +3金币·回气", "#ffd98a", 17);
       showStreak("借景杀怪！");
       beep(1046, 0.14, "triangle", 0.055, 260);
@@ -7213,13 +7291,13 @@ function killEnemy(e) {
     floater(e.x, e.y - 30, "锦鲤！双倍金币", "#ffd166", 17);
     burst(e.x, e.y, "#ffd166", 14, 180);
   }
-  /* 金币合并成大额：每怪最多 3 枚（宝箱 6 枚），场上超 60 枚直接并入最近一枚 */
-  if (coins.length > 60) {
+  /* v31 金币合并：每怪最多 2 枚（宝箱 5 枚），场上超 34 枚直接并入最近一枚 */
+  if (coins.length > 34) {
     var nearC = coins[0], nearD = 1e18;
     coins.forEach(function (cn) { var cd0 = dist2(cn.x, cn.y, e.x, e.y); if (cd0 < nearD) { nearD = cd0; nearC = cn; } });
     nearC.val += g;
   } else {
-    var nCoins = e.type === "treasure" ? 6 : Math.min(g, 3), base = Math.floor(g / nCoins), rem = g - base * nCoins;
+    var nCoins = e.type === "treasure" ? 5 : Math.min(g, 2), base = Math.floor(g / nCoins), rem = g - base * nCoins;
     for (var i = 0; i < nCoins; i++) {
       coins.push({ x: e.x + rand(-16, 16), y: e.y + rand(-16, 16), vx: rand(-150, 150), vy: rand(-150, 150), val: base + (i < rem ? 1 : 0), t: 0 });
     }
@@ -8323,7 +8401,7 @@ function update(dt) {
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
       var waveFrac = waveElapsed / Math.max(1, waveDuration());
-      if (theme.id !== "boss" && waveFrac > 0.93) {
+      if (theme.id !== "boss" && waveFrac > (endless ? 0.965 : 0.93)) {
         spawnTimer = 0.5; /* 喘息清场：尾段不再进新怪，打完手头这批收工 */
       } else if (enemies.length + portals.length < aliveCap()) {
         var batch = spawnBatch();
@@ -8965,9 +9043,9 @@ function update(dt) {
       else if (e.shootWindup > 0) {
         e.shootWindup -= dt; /* 预备：虚线瞄准渐显（drawEnemy），横移可躲 */
         if (e.shootWindup <= 0) {
-          e.shootCd = rand(2.0, 2.6) * (e.shootCdMul || 1);
+          e.shootCd = rand(2.0, 2.6) * (e.shootCdMul || 1) * (endless ? Math.max(0.55, 1 - endlessLevel() * 0.028) : room >= 4 ? 0.88 : 1);
           e.atkRecover = 0.3; /* 收招 */
-          var epSpd = 272 * ebulletMul(); eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(a) * epSpd, vy: Math.sin(a) * epSpd, r: 8, dmg: e.dmg, life: 2.4, source: "喷子怪的弹幕", text: ["就这？", "喷！", "呵呵"][irand(0, 2)] });
+          var epSpd = 272 * (endless ? Math.min(1.35, 1 + endlessLevel() * 0.02) : 1) * ebulletMul(); eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(a) * epSpd, vy: Math.sin(a) * epSpd, r: 8, dmg: e.dmg, life: 2.4, source: "喷子怪的弹幕", text: ["就这？", "喷！", "呵呵"][irand(0, 2)] });
           beep(420, 0.07, "square", 0.02, -120);
         }
       }
@@ -9628,7 +9706,7 @@ function updateBossCite(e, dt) {
   e.citeT -= dt;
   if (e.citeT > 0 || !laws.length) return;
   var citePhase = e.hp < e.maxhp * 0.35 ? 3 : (e.hp < e.maxhp * 0.65 ? 2 : (e.hp < e.maxhp * 0.85 ? 1 : 0));
-  e.citeT = Math.max(4.6, rand(9, 12) - citePhase * 1.5); /* 阶段越深引用越勤 */
+  e.citeT = Math.max(3.4, rand(7.5, 10) - citePhase * 1.4 - (e.bossVariant === "director" ? 1.6 : 0) - Math.min(1.5, endlessLevel() * 0.08)); /* v31 引用更频繁 */
   var lawId = laws[irand(0, laws.length - 1)];
   var cite = BOSS_CITES[lawId];
   var law = lawById(lawId);
@@ -9641,6 +9719,12 @@ function updateBossCite(e, dt) {
   vibrate(20);
 }
 function updateBoss(e, dt, a, d, slowMul) {
+  if (e.phaseInvulnT > 0) { /* 阶段转换：无敌+蓄势，结束立刻放一轮技能 */
+    e.phaseInvulnT -= dt;
+    if (Math.random() < dt * 22) burst(e.x + rand(-e.r, e.r), e.y + rand(-e.r, e.r), "#ffd98a", 2, 160);
+    if (e.phaseInvulnT <= 0) { e.bossT = Math.min(e.bossT, 0.35); e.citeT = Math.min(e.citeT, 2.2); }
+    return;
+  }
   updateBossCite(e, dt);
   e.bossT -= dt;
   /* 三阶段：85% 小改 / 65% 需求又改了（螺旋加密+召唤+冲刺连段）/ 35% 狂暴（需求单全屏+砸公文包）
@@ -9648,6 +9732,8 @@ function updateBoss(e, dt, a, d, slowMul) {
   var phase = e.hp < e.maxhp * 0.35 ? 3 : (e.hp < e.maxhp * 0.65 ? 2 : (e.hp < e.maxhp * 0.85 ? 1 : 0));
   if (phase > e.bossPhase) {
     e.bossPhase = phase;
+    e.phaseInvulnT = phase >= 2 ? 1.6 : 1.1; /* v31 转换无敌演出，防一波爆发跳阶段秒掉 */
+    e.spiralLeft = 0; e.chargeState = 0; e.dashChain = 0;
     if (phase === 3) {
       e.speech = "今晚必须上线！！"; e.speechT = 2.4;
       feedback("large", e.x, e.y, "#a83a26", { parts: 0 }); /* Boss 狂暴 large */
@@ -9721,15 +9807,16 @@ function updateBoss(e, dt, a, d, slowMul) {
   }
   /* v28 Boss 决策：小怪被清光且血量过半才召唤增援（传送门预警），不无脑刷 */
   e.summonCd = Math.max(0, (e.summonCd || 0) - dt);
-  if (phase >= 2 && e.summonCd <= 0) {
+  if (phase >= 1 && e.summonCd <= 0) {
     var adds = enemies.filter(function (o) { return o !== e && o.hp > 0; }).length;
-    if (adds <= 1) {
-      e.summonCd = 14;
+    if (adds <= (e.bossVariant === "director" ? 4 : 2)) {
+      e.summonCd = e.bossVariant === "director" ? 9 : 11;
       e.speech = "叫增援！今晚一起加班！"; e.speechT = 1.8;
-      for (var smi = 0; smi < 2; smi++) {
+      var summonN31 = 2 + (phase >= 3 ? 1 : 0) + (e.bossVariant === "director" ? 1 : 0);
+      for (var smi = 0; smi < summonN31; smi++) {
         portals.push({ x: clamp(e.x + rand(-300, 300), 80, WORLD_W - 80),
           y: clamp(e.y + rand(-230, 230), 80, WORLD_H - 80),
-          type: smi ? "shooter" : "chaser", t: 0.85, forceElite: false });
+          type: smi % 2 ? "shooter" : "chaser", t: 0.85, forceElite: phase >= 3 && smi === 0 });
       }
     } else e.summonCd = 2.5; /* 场上还有人，先不叫，2.5 秒后再判断 */
   }
@@ -9768,7 +9855,7 @@ function updateBoss(e, dt, a, d, slowMul) {
       beep(300, 0.25, "square", 0.05, 240);
       e.bossT = rand(2.5, 3.1) - phase * 0.15;
     } else if (roll < 0.44 + phase * 0.09) { /* 环形弹幕 + 瞄准散射 */
-      var n = 12 + phase * 4, off = rand(0, 6.283);
+      var n = 12 + phase * 4 + (e.bossVariant === "chairman" ? 6 : 0) + Math.min(6, Math.floor(endlessLevel() / 3)), off = rand(0, 6.283);
       for (var i = 0; i < n; i++) {
         var ba = off + i * 6.283 / n;
         var bSpd = 218 * ebulletMul(); eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(ba) * bSpd, vy: Math.sin(ba) * bSpd, r: 9, dmg: 12, life: 3.2, source: "甲方爸爸的环形弹幕", text: "" });
@@ -9779,7 +9866,7 @@ function updateBoss(e, dt, a, d, slowMul) {
       e.speech = phase >= 2 ? lines2[irand(0, lines2.length - 1)] : BOSS_LINES[irand(0, BOSS_LINES.length - 1)];
       e.speechT = 1.5;
       beep(240, 0.2, "square", 0.05, -90);
-      e.bossT = rand(2.2, 2.9) - phase * 0.3;
+      e.bossT = Math.max(1.15, rand(1.9, 2.5) - phase * 0.3 - Math.min(0.5, endlessLevel() * 0.03));
     } else if (roll < 0.74 + phase * 0.04 && enemies.length < 8) { /* 召唤 */
       e.speech = phase >= 2 ? "把加班牛叫来！" : "把实习生叫来！"; e.speechT = 1.4;
       for (var m = 0; m < 2 + phase; m++) {
@@ -10075,8 +10162,9 @@ function renderShop() {
   bnb.disabled = false;
   var snb = $("sinkbtn");
   if (snb) {
-    var sinkCost = Math.max(60, Math.floor(gold * 0.25));
-    snb.innerHTML = '金币熔炉·烧钱换伤害 <span class="price">' + sinkCost + ' 金币</span><small>烧掉 25% 金币，换伤害 +6% · 回血 · 精力回满（钱多就熔）</small>';
+    var sinkFrac31 = gold > 3000 ? 0.45 : gold > 1200 ? 0.35 : 0.25;
+    var sinkCost = Math.max(60, Math.floor(gold * sinkFrac31));
+    snb.innerHTML = '金币熔炉·烧钱换伤害 <span class="price">' + sinkCost + ' 金币</span><small>烧掉 ' + Math.round(sinkFrac31 * 100) + '% 金币，换伤害 +7% · 回血 · 精力回满（钱越多熔得越狠）</small>';
     snb.disabled = gold < 60;
   }
   var shb = $("shelfbtn");
@@ -10686,13 +10774,13 @@ $("shelfbtn").addEventListener("click", function () {
 });
 $("sinkbtn").addEventListener("click", function () {
   if (state !== "upgrade" || inputLocked() || gold < 60) return;
-  var cost = Math.max(60, Math.floor(gold * 0.25));
+  var cost = Math.max(60, Math.floor(gold * (gold > 3000 ? 0.45 : gold > 1200 ? 0.35 : 0.25)));
   spendGold(cost);
-  S.dmgMul *= 1.06;
+  S.dmgMul *= 1.07;
   healPlayer(25);
   energy = weaponStats().manaMax;
-  shopMsg("金币熔炉：烧掉 " + cost + " 金币，伤害 +6%、回血、精力回满。钱越烧越强。");
-  floater(player.x, player.y - 50, "熔炉！伤害 +6%", "#ffd166", 18);
+  shopMsg("金币熔炉：烧掉 " + cost + " 金币，伤害 +7%、回血、精力回满。钱越烧越强。");
+  floater(player.x, player.y - 50, "熔炉！伤害 +7%", "#ffd166", 18);
   burst(player.x, player.y, "#ffd166", 30, 280);
   beep(660, 0.16, "triangle", 0.06, 440);
   renderPicks(); renderShop(); renderBuild(); lastHud = ""; updateHUD();
@@ -11284,7 +11372,7 @@ function draw(now) {
         ctx.arc(hx + Math.cos(la) * hr * 0.55, hy + Math.sin(la) * hr * 0.34, 3.5 + Math.sin(now / 200 + lb) * 1.4, 0, 6.283);
         ctx.fill();
       }
-      hazardLabel("熔岩 · 别站", hx, hy - hr * 0.82 - 14);
+      if (waveElapsed < 12) hazardLabel("熔岩 · 别站", hx, hy - hr * 0.82 - 14);
     } else if (theme.id === "poison") {
       ctx.fillStyle = "rgba(190,205,150,.6)";
       for (var pb = 0; pb < 5; pb++) {
@@ -11293,7 +11381,7 @@ function draw(now) {
         ctx.arc(hx + Math.cos(pa) * hr * 0.6, hy + Math.sin(pa) * hr * 0.36 - Math.sin(now / 300 + pb) * 4, 4.5, 0, 6.283);
         ctx.fill();
       }
-      hazardLabel("毒雾 · 别久站", hx, hy - hr * 0.9 - 14);
+      if (waveElapsed < 12) hazardLabel("毒雾 · 别久站", hx, hy - hr * 0.9 - 14);
     } else if (theme.id === "ice") {
       hazardLabel("冰面 · 更滑", hx, hy - hr * 0.85 - 14);
     }
@@ -11381,8 +11469,8 @@ function draw(now) {
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(pm[0], pr.x, iconY + 1);
       var nearDist = Math.sqrt(dist2(player.x, player.y, pr.x, pr.y));
-      if (!pr.dead && state === "playing" && nearDist < 250 && pr.kind !== "ring") {
-        hazardLabel("靠近：" + pm[2], pr.x, iconY - 30);
+      if (!pr.dead && state === "playing" && nearDist < 250 && pr.kind !== "ring" && waveElapsed < 14) {
+        hazardLabel("靠近：" + pm[2], pr.x, iconY - 30); /* v31 教学标签只在开波 14 秒内，之后只留图标 */
       }
       if (pr.dead) {
         hazardLabel("刷新中 " + Math.ceil(pr.respawn) + "s", pr.x, pr.y - 30);
@@ -11407,7 +11495,7 @@ function draw(now) {
         ctx.strokeStyle = "rgba(142,51,36,.95)"; ctx.lineWidth = 3.6;
         inkEllipsePath(pr.x, pr.y, Math.max(4, pr.r * wf), Math.max(4, pr.r * 0.8 * wf), pr.y * 0.11, 3); ctx.stroke();
         hazardLabel("喷火口要喷了！", pr.x, pr.y - pr.r * 0.8 - 16);
-      } else hazardLabel("喷火口 · 引怪上去", pr.x, pr.y - pr.r * 0.8 - 16);
+      } else if (waveElapsed < 14) hazardLabel("喷火口 · 引怪上去", pr.x, pr.y - pr.r * 0.8 - 16);
       ctx.fillStyle = "#3a2a1c";
       inkEllipsePath(pr.x, pr.y, 26, 15, pr.x * 0.13, 2.4); ctx.fill(); inkStroke(2.4);
       ctx.fillStyle = "rgba(232,164,76," + (0.6 + 0.35 * Math.sin(now / 180 + pr.x)) + ")";
@@ -11421,7 +11509,7 @@ function draw(now) {
       ctx.strokeStyle = "rgba(94,127,122,.8)"; ctx.lineWidth = 1.8; ctx.lineCap = "round";
       inkLinePath(pr.x - 8, pr.y + 10, pr.x + 2, pr.y - 34, pr.x * 0.19, 2); ctx.stroke();
       inkLinePath(pr.x + 2, pr.y - 34, pr.x + 13, pr.y - 8, pr.y * 0.19, 2); ctx.stroke();
-      hazardLabel("冰柱 · 可打碎", pr.x, pr.y - 92);
+      if (waveElapsed < 14) hazardLabel("冰柱 · 可打碎", pr.x, pr.y - 92);
       if (pr.hp < pr.maxhp) {
         ctx.fillStyle = "rgba(24,17,11,.75)"; ctx.fillRect(pr.x - 24, pr.y - 84, 48, 6);
         ctx.fillStyle = "#9ab8b0"; ctx.fillRect(pr.x - 24, pr.y - 84, 48 * clamp01(pr.hp / pr.maxhp), 6);
@@ -11439,13 +11527,13 @@ function draw(now) {
       var bub2 = 3 + Math.sin(now / 320 + pr.x) * 1.3;
       ctx.fillStyle = "rgba(140,190,90,.55)";
       ctx.beginPath(); ctx.arc(pr.x + 20, pr.y - 30, Math.max(1.2, bub2), 0, 6.283); ctx.fill();
-      hazardLabel("毒蘑菇 · 打爆喷毒", pr.x, pr.y - 52);
+      if (waveElapsed < 14) hazardLabel("毒蘑菇 · 打爆喷毒", pr.x, pr.y - 52);
     } else if (pr.kind === "rod") {
       if (pr.active) {
         ctx.strokeStyle = "rgba(201,154,52,.75)"; ctx.lineWidth = 2.6; ctx.setLineDash([8, 6]);
         inkEllipsePath(pr.x, pr.y, 175, 175 * 0.82, pr.x * 0.23, 5); ctx.stroke(); ctx.setLineDash([]);
         hazardLabel("引雷中！连锁落雷", pr.x, pr.y - 96);
-      } else hazardLabel("引雷柱 · 站近引雷", pr.x, pr.y - 96);
+      } else if (waveElapsed < 14) hazardLabel("引雷柱 · 站近引雷", pr.x, pr.y - 96);
     } else if (pr.kind === "ring") {
       var inRing = playerInDuelRing();
       ctx.fillStyle = inRing ? "rgba(201,154,52,.13)" : "rgba(142,51,36,.08)";
@@ -11531,6 +11619,7 @@ function draw(now) {
   });
   /* 金币：土黄硬币 + 墨线 */
   coins.forEach(function (c) {
+    if (c.x < vx0 - 40 || c.x > vx1 + 40 || c.y < vy0 - 40 || c.y > vy1 + 40) return; /* v31 离屏不画 */
     var bob = Math.sin(now / 160 + c.x) * 2;
     var magnet = dist2(c.x, c.y, player.x, player.y) < 380 * 380 || hasCurio("stomach");
     var cpop = easeOutBack(clamp01((c.t || 0) / 0.3));
@@ -11576,7 +11665,7 @@ function draw(now) {
   drawPlayer(now);
   if (S && state !== "menu" && form.id === "orbit") drawOrbitBlades(now);
   if (S && state !== "menu" && subForm && subForm.id === "orbit") drawSubOrbitBlades(now);
-  projectiles.forEach(function (p) { drawProjectile(p); });
+  projectiles.forEach(function (p) { if (p.x < vx0 - 90 || p.x > vx1 + 90 || p.y < vy0 - 90 || p.y > vy1 + 90) return; drawProjectile(p); });
   boomerangs.forEach(function (bm) {
     var bcol = bm.mark === "ignite" ? "#c95a2e" : bm.mark === "frost" ? "#7fa8b4" : "#cfc9b4";
     ctx.save(); ctx.translate(bm.x, bm.y);
@@ -11597,6 +11686,7 @@ function draw(now) {
     ctx.restore();
   });
   eprojectiles.forEach(function (p) {
+    if (p.x < vx0 - 60 || p.x > vx1 + 60 || p.y < vy0 - 60 || p.y > vy1 + 60) return;
     if (p.kind === "invoice") {
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx) + Math.sin(now / 90 + p.x) * 0.3);
       ctx.fillStyle = "#f2ead2"; inkRectPath(-13, -9, 26, 18, p.x * 0.23, 1.2); ctx.fill(); inkStroke(2);
@@ -11617,6 +11707,7 @@ function draw(now) {
   /* 粒子：纸屑 / 墨圈 / 墨线 / 火花 */
   particles.forEach(function (p) {
     if (p.t < 0) return;
+    if (p.x < vx0 - 160 || p.x > vx1 + 160 || p.y < vy0 - 160 || p.y > vy1 + 160) return;
     var pfrac = clamp01(p.t / p.life);
     var al = 1 - easeInCubic(pfrac);
     ctx.globalAlpha = Math.max(0, al);
@@ -11687,6 +11778,7 @@ function draw(now) {
   ctx.globalAlpha = 1;
   /* 飘字：手写体墨字 + 羊皮纸描边 */
   floaters.forEach(function (f) {
+    if (f.x < vx0 - 120 || f.x > vx1 + 120 || f.y < vy0 - 80 || f.y > vy1 + 80) return;
     var ffrac = clamp01(f.t / f.life);
     ctx.globalAlpha = ffrac < 0.62 ? 1 : 1 - easeInOutCubic((ffrac - 0.62) / 0.38);
     var pop = 0.72 + 0.28 * easeOutBack(clamp01(f.t / 0.2), 2.2);
@@ -12234,17 +12326,24 @@ function drawPlayer(now) {
       inkPolyPath([[2, -3.6], [26, -4.8], [26, 2.6], [2, 3.6]], 227, 1); ctx.fill();
       ctx.restore();
     }
-    /* 手炮：木托+粗铁管+喇叭口+准星 */
-    ctx.fillStyle = "#6e4f30";
-    inkPolyPath([[-4, 4.6], [10, 3], [10, 8.4], [-2, 10]], 228, 1); ctx.fill(); inkStroke(2.1);
-    ctx.fillStyle = "#4c4a42";
-    inkPolyPath([[0, -4.2], [27, -5.4], [27, 3.2], [0, 4.2]], 229, 1.1); ctx.fill(); inkStroke(2.5);
-    hatch(14, 0, 10, 4, 4, 0.4);
-    ctx.fillStyle = "#625e52";
-    inkPolyPath([[27, -7.6], [35, -9], [35, 6.4], [27, 5.2]], 230, 1.1); ctx.fill(); inkStroke(2.5);
-    ctx.fillStyle = "#100b05";
-    ctx.beginPath(); ctx.ellipse(35, -1.3, 2.4, 7.4, 0, 0, 6.283); ctx.fill();
-    taperLine(20, -5.4, 21.4, -10.4, 3, 1.2, INK, 231); /* 准星 */
+    /* v31 钉钉已读狙击枪：手机机身+屏幕消息气泡+红色未读角标+枪管 */
+    ctx.fillStyle = "#6e4f30"; /* 握把 */
+    inkPolyPath([[-4, 4.6], [8, 3], [8, 9], [-2, 10.6]], 228, 1); ctx.fill(); inkStroke(2.1);
+    ctx.fillStyle = "#2e3a44"; /* 手机机身 */
+    inkRectPath(-2, -9.5, 24, 19, 229, 1.1); ctx.fill(); inkStroke(2.5);
+    ctx.fillStyle = "#dfe8dc"; /* 屏幕 */
+    inkRectPath(1, -7, 18, 14, 230, 0.8); ctx.fill(); inkStroke(1.7);
+    ctx.fillStyle = "#7a9e6a"; /* 绿色消息气泡 */
+    inkRectPath(3.5, -5.4, 13, 5.6, 231, 0.7); ctx.fill(); inkStroke(1.4);
+    ctx.strokeStyle = "rgba(43,30,18,.7)"; ctx.lineWidth = 1.3;
+    inkLinePath(5.4, -2.6, 14.6, -2.6, 232, 0.5); ctx.stroke();
+    ctx.fillStyle = "#a83a26"; /* 未读角标 99+ */
+    inkEllipsePath(20, -9, 5.6, 5.6, 233, 0.8); ctx.fill(); inkStroke(1.7);
+    ctx.fillStyle = "#f4e9cb"; ctx.font = "bold 6.5px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("99+", 20, -8.8);
+    ctx.fillStyle = "#4c4a42"; /* 枪管从手机顶端伸出 */
+    inkPolyPath([[20, -3.4], [35, -4.2], [35, 1.6], [20, 2.4]], 234, 0.9); ctx.fill(); inkStroke(2.2);
+    taperLine(29, -4.2, 30.4, -9, 3, 1.2, INK, 235); /* 准星 */
     drawWeaponFx(35, now);
     if (attacking() && cdFrac > 0.8) { /* 枪口火星芒：easeOut 衰减 */
       ctx.save(); ctx.globalAlpha *= easeOutCubic((cdFrac - 0.8) / 0.2);
@@ -12286,27 +12385,37 @@ function drawPlayer(now) {
       inkPolyPath([[12, -3.4], [52, 0], [12, 3.4]], 233, 1); ctx.fill();
       ctx.restore();
     }
-    /* 长剑：柄+十字护手+长刃+血槽 */
-    ctx.fillStyle = "#4a3423";
-    inkRectPath(0, -2.6, 11, 5.2, 234, 0.9); ctx.fill(); inkStroke(2);
-    ctx.fillStyle = "#a87c1e";
-    inkPolyPath([[10.4, -8.6], [14.4, -8.6], [13.4, 0], [14.4, 8.6], [10.4, 8.6], [11.4, 0]], 235, 0.9);
-    ctx.fill(); inkStroke(2);
-    ctx.fillStyle = "#d8d2ba";
-    inkPolyPath([[13.4, -3.8], [46, -1.6], [56, 0.4], [46, 2.6], [13.4, 3.8]], 236, 1);
-    ctx.fill(); inkStroke(2.4);
-    ctx.strokeStyle = "rgba(43,30,18,.55)"; ctx.lineWidth = 1.5;
-    inkLinePath(16, 0.2, 48, 0.2, 237, 0.8); ctx.stroke();
-    hatch(30, 1.4, 13, 2.6, 5, 0.3);
+    /* v31 裁员大刀：宽刃菜刀式大刀+红缨+刃面「裁」字 */
+    ctx.fillStyle = "#4a3423"; /* 柄 */
+    inkRectPath(0, -2.8, 12, 5.6, 234, 0.9); ctx.fill(); inkStroke(2);
+    ctx.fillStyle = "#8e3324"; /* 红缨 */
+    inkPolyPath([[2, 2.6], [-4, 10 + Math.sin(now / 160) * 1.6], [4.4, 8.6]], 235, 0.9);
+    ctx.fill(); inkStroke(1.8);
+    ctx.fillStyle = "#d8d2ba"; /* 宽刃 */
+    inkPolyPath([[12, -7.5], [42, -8.6], [56, 0.4], [44, 6.4], [12, 5.4]], 236, 1.1);
+    ctx.fill(); inkStroke(2.5);
+    ctx.strokeStyle = "rgba(43,30,18,.5)"; ctx.lineWidth = 1.5;
+    inkLinePath(15, -4.6, 46, -5.2, 237, 0.8); ctx.stroke();
+    hatch(28, 3.4, 14, 2.4, 5, 0.3);
+    ctx.fillStyle = "#a83a26"; ctx.font = "13px " + HAND_FONT;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("裁", 31, -0.6);
     drawWeaponFx(52, now);
   } else if (form.id === "orbit") {
-    /* 环绕形态手持短杖指挥飞刃，构筑件挂杖头 */
+    /* v31 工牌飞刃：手持挂绳甩工牌，构筑件挂牌边 */
     ctx.rotate(-windup * 0.4 + Math.sin(now / 300) * 0.08);
-    taperLine(0, 6, 24, -12, 5.4, 3, "#54432c", 238);
-    ctx.fillStyle = "#7a2e22";
-    inkEllipsePath(26, -13.4, 6.4, 6.4, 239, 1); ctx.fill(); inkStroke(2.2);
-    ctx.fillStyle = "#f4e9cb";
-    ctx.beginPath(); ctx.arc(23.8, -15.6, 1.9, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = "#54626b"; ctx.lineWidth = 3; ctx.lineCap = "round"; /* 挂绳 */
+    ctx.beginPath(); ctx.moveTo(0, 4);
+    ctx.quadraticCurveTo(12, -8, 22, -13); ctx.stroke();
+    ctx.save(); ctx.translate(27, -12); ctx.rotate(0.35 + Math.sin(now / 220) * 0.14);
+    ctx.fillStyle = "#f4e9cb"; /* 工牌 */
+    inkRectPath(-7, -10, 14, 20, 239, 0.9); ctx.fill(); inkStroke(2.2);
+    ctx.fillStyle = "#54626b"; ctx.fillRect(-7, -10, 14, 5);
+    ctx.fillStyle = "#e8d3ac";
+    inkEllipsePath(0, 0.5, 3.6, 4.2, 240, 0.7); ctx.fill(); inkStroke(1.5); /* 照片 */
+    ctx.strokeStyle = "rgba(43,30,18,.65)"; ctx.lineWidth = 1.3;
+    inkLinePath(-4.4, 7.4, 4.4, 7.4, 241, 0.5); ctx.stroke();
+    ctx.restore();
     ctx.save(); ctx.translate(6, -4); ctx.rotate(0.5); drawWeaponFx(26, now); ctx.restore();
   } else if (form.id === "stamp") {
     /* 骑缝章：木柄方章，章面红印泥，挥动盖印 */
@@ -12338,11 +12447,18 @@ function drawPlayer(now) {
       inkPolyPath([[0, -4], [38, -5], [38, 3], [0, 4]], 252, 1); ctx.fill();
       ctx.restore();
     }
-    ctx.fillStyle = "#6e4f30"; /* 木托 */
-    inkPolyPath([[-6, 5], [12, 3.4], [12, 10], [-4, 12]], 253, 1); ctx.fill(); inkStroke(2.1);
-    ctx.fillStyle = "#7a4a34"; /* 压力罐 */
-    inkEllipsePath(9, -8.6, 10.5, 6.4, 254, 1.1); ctx.fill(); inkStroke(2.3);
-    hatch(9, -7, 7.6, 3.6, 4, 0.4);
+    ctx.fillStyle = "#5a5a52"; /* v31 打印机机身 */
+    inkRectPath(-8, 2, 24, 11, 253, 1.1); ctx.fill(); inkStroke(2.3);
+    ctx.fillStyle = "#f2ead2"; /* 进纸口吐出的需求单，随蓄力伸长 */
+    var paperLen = 8 + cf2 * 15;
+    inkRectPath(-4, -16 - paperLen * 0.4, 17, 12 + paperLen * 0.4, 254, 0.9); ctx.fill(); inkStroke(2);
+    ctx.strokeStyle = "rgba(43,30,18,.6)"; ctx.lineWidth = 1.3;
+    for (var pl = 0; pl < 3; pl++) inkLinePath(-1.4, -11 + pl * 4.2, 10.4, -11 + pl * 4.2, 255 + pl, 0.5), ctx.stroke();
+    ctx.fillStyle = "#a83a26"; ctx.font = "8.5px " + HAND_FONT;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("需求", 4.5, -14.4 - paperLen * 0.4);
+    ctx.fillStyle = cf2 >= 1 ? "#a83a26" : "#7a9e6a"; /* 状态灯：满蓄卡纸红灯 */
+    inkEllipsePath(12.6, 5.6, 2.4, 2.4, 258, 0.7); ctx.fill(); inkStroke(1.4);
     ctx.strokeStyle = "#4a3823"; ctx.lineWidth = 2.6; ctx.lineCap = "round"; /* 输气管 */
     ctx.beginPath(); ctx.moveTo(15, -6); ctx.quadraticCurveTo(21, -2, 25, -1); ctx.stroke();
     ctx.fillStyle = "#40382c"; /* 粗炮管 */
@@ -12352,7 +12468,7 @@ function drawPlayer(now) {
     inkPolyPath([[40, -9.6], [47, -10.6], [47, 7.6], [40, 6.6]], 256, 1.1); ctx.fill(); inkStroke(2.5);
     ctx.fillStyle = "#100b05";
     ctx.beginPath(); ctx.ellipse(47, -1.5, 2.8, 8.6, 0, 0, 6.283); ctx.fill();
-    /* 压力表：指针随蓄力走，满蓄进红区 */
+    /* 墨量表：指针随蓄力走，满蓄进红区（卡纸） */
     ctx.fillStyle = "#f4e9cb";
     inkEllipsePath(7, 1.6, 6.2, 6.2, 257, 0.9); ctx.fill(); inkStroke(2);
     ctx.strokeStyle = "#a83a26"; ctx.lineWidth = 2.4;
@@ -12399,10 +12515,10 @@ function drawPlayer(now) {
   /* v30 专属 HUD 小部件：头顶身份条，一眼看清本武器的资源状态 */
   if (state === "playing" && form) {
     var hudTxt = "", hudFrac = 0, hudCol = "#c99a34";
-    if (form.id === "ranged") { hudTxt = snipeCharge >= 0.65 ? "狙·弱点锁定" : player.moving ? "狙·移动散布大" : "狙·站定蓄势"; hudFrac = snipeCharge; hudCol = "#a83a26"; }
-    else if (form.id === "melee") { hudTxt = "连·第" + (meleeStep + 1) + "段" + (meleeStep === 2 ? " 大剑气！" : ""); hudFrac = (meleeStep + 1) / 3; hudCol = "#3f7a72"; }
-    else if (form.id === "orbit") { hudTxt = attacking() ? (orbitRScale < 0.75 ? "绞·收缩绞杀 ×1.5" : "绞·收缩中…") : orbitExpandT > 0 ? "绞·扩张清场！" : "绞·按住收缩"; hudFrac = clamp01((1.5 - orbitRScale) / 0.9); hudCol = "#54626b"; }
-    else if (form.id === "charge") { var ct2 = charging ? chargeTier(chargeFracNow()) : 0; hudTxt = charging ? "轰·" + ["", "一档速射", "二档穿透", "三档满蓄！"][ct2] + (chargeFracNow() >= 0.5 ? " 霸体" : "") : "轰·按住蓄力"; hudFrac = chargeFracNow(); hudCol = "#a87c1e"; }
+    if (form.id === "ranged") { hudTxt = snipeCharge >= 0.65 ? "狙·已读锁定" : player.moving ? "狙·移动散布大" : "狙·站定催回复"; hudFrac = snipeCharge; hudCol = "#a83a26"; }
+    else if (form.id === "melee") { hudTxt = "连·第" + (meleeStep + 1) + "刀" + (meleeStep === 2 ? " 优化通知！" : ""); hudFrac = (meleeStep + 1) / 3; hudCol = "#3f7a72"; }
+    else if (form.id === "orbit") { hudTxt = attacking() ? (orbitRScale < 0.75 ? "绞·工牌绞杀 ×1.5" : "绞·收缩中…") : orbitExpandT > 0 ? "绞·纪要扩张清场！" : "绞·按住甩工牌"; hudFrac = clamp01((1.5 - orbitRScale) / 0.9); hudCol = "#54626b"; }
+    else if (form.id === "charge") { var ct2 = charging ? chargeTier(chargeFracNow()) : 0; hudTxt = charging ? "轰·" + ["", "一档速印", "二档穿透", "三档卡纸大爆！"][ct2] + (chargeFracNow() >= 0.5 ? " 霸体" : "") : "轰·按住打印"; hudFrac = chargeFracNow(); hudCol = "#a87c1e"; }
     else if (form.id === "stamp") {
       var maxMark = 0, marked = 0;
       enemies.forEach(function (e) { if (e.stampMarks > 0) { marked++; if (e.stampMarks > maxMark) maxMark = e.stampMarks; } });
@@ -12503,13 +12619,18 @@ function drawOrbitBlades(now) {
     var opulse = attacking() ? 1 + 0.1 * Math.sin(now / 90 + b * 2.1) : 0.92;
     ctx.scale(opulse, opulse);
     ctx.globalAlpha = attacking() ? 1 : 0.6;
-    /* 手绘飞刃：三叶铁片 + 墨线 */
+    /* v31 工牌飞刃本体：三张工牌卡片旋转切割，牌面带照片框 */
     for (var i = 0; i < 3; i++) {
       ctx.save(); ctx.rotate(i * 2.094);
-      var bl = 28 * S.sizeMul; /* 飞刃放大 */
-      ctx.fillStyle = wfx.fire ? "#c98a5e" : wfx.ice ? "#d8e0d4" : wfx.volt ? "#d9c27a" : "#cfc9b4";
-      inkPolyPath([[0, -5.5 * S.sizeMul], [bl, 0], [0, 5.5 * S.sizeMul], [4 * S.sizeMul, 0]], 222 + b * 3 + i, 0.9);
+      var bl = 28 * S.sizeMul;
+      ctx.fillStyle = wfx.fire ? "#e8c9a8" : wfx.ice ? "#d8e0d4" : wfx.volt ? "#e9d9a8" : "#f4e9cb";
+      inkRectPath(2, -8 * S.sizeMul, bl * 0.82, 16 * S.sizeMul, 222 + b * 3 + i, 0.9);
       ctx.fill(); inkStroke(2, wfx.gold ? "#a87c1e" : undefined);
+      ctx.fillStyle = "#54626b";
+      ctx.fillRect(2, -8 * S.sizeMul, bl * 0.82, 4.4 * S.sizeMul); /* 牌头色条 */
+      ctx.fillStyle = "#e8d3ac";
+      inkEllipsePath(2 + bl * 0.3, 1.6 * S.sizeMul, 3.4 * S.sizeMul, 4 * S.sizeMul, 226 + b, 0.7);
+      ctx.fill(); inkStroke(1.3);
       if (wfx.crack) { ctx.strokeStyle = "rgba(168,58,38,.85)"; ctx.lineWidth = 1.8;
         inkLinePath(4, -2, bl * 0.7, 1.6, 511 + b, 1.8); ctx.stroke(); }
       if ((wfx.ignite || wfx.frost) && i === 0) {
@@ -13265,6 +13386,27 @@ function drawEnemy(e, now) {
     ctx.fillStyle = ph >= 2 ? "#a83a26" : "#8e3324"; /* 领带 */
     inkPolyPath([[0, -44], [5.6, -34], [0, 6], [-5.6, -34]], seed + 11, 1.1);
     ctx.fill(); inkStroke(2.1);
+    /* v31 变体识别件：总监耳麦+胸牌，董事长金链+墨镜，阶段无敌时金圈 */
+    if (e.bossVariant === "director") {
+      ctx.fillStyle = "#f4e9cb"; inkRectPath(9, -26, 11, 15, seed + 31, 0.9); ctx.fill(); inkStroke(1.9);
+      ctx.fillStyle = "#54626b"; ctx.fillRect(9, -26, 11, 4);
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.arc(0, -82 + bobY, 19, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+      taperLine(17, -78 + bobY, 9, -64 + bobY, 3.4, 2, INK, seed + 32); /* 耳麦话筒 */
+    } else if (e.bossVariant === "chairman") {
+      ctx.strokeStyle = "#c99a34"; ctx.lineWidth = 4.4; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.arc(0, -40, 13, 0.25, Math.PI - 0.25); ctx.stroke(); /* 金链 */
+      ctx.fillStyle = "#c99a34"; inkEllipsePath(0, -26.5, 4.6, 5.6, seed + 33, 0.8); ctx.fill(); inkStroke(1.8);
+      ctx.fillStyle = "#171208"; inkRectPath(-17, -83 + bobY, 34, 11, seed + 34, 1); ctx.fill(); inkStroke(2.2); /* 墨镜 */
+    }
+    if (e.phaseInvulnT > 0) {
+      ctx.strokeStyle = "rgba(201,154,52,.9)"; ctx.lineWidth = 4; ctx.setLineDash([12, 7]);
+      ctx.lineDashOffset = -now / 16;
+      inkEllipsePath(0, -18, 46, 74, seed + 35, 3); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#7a2e22"; ctx.font = "700 17px " + HAND_FONT;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("改需求中…", 0, -104 + bobY);
+    }
     /* 右臂：宣读法则/说话时高举挥手，否则垂着指点 */
     if (e.speech || e.citePending) {
       var wave2 = Math.sin(now / 130) * 7;
@@ -13496,16 +13638,36 @@ function drawProjectile(p) {
     ctx.fill(); inkStroke(1.7);
     inkPolyPath([[-sr2 * 1.15, 2], [-sr2 * 1.9, sr2 * 0.95], [-sr2 * 1.55, 0]], p.x * 0.19, 0.8);
     ctx.fill(); inkStroke(1.7);
-    ctx.fillStyle = p.elem ? ELEM_INFO[p.elem].color : (p.fullCharge ? "#a87c1e" : "#40382c");
-    inkPolyPath([[-sr2 * 1.25, -sr2 * 0.72], [sr2 * 0.55, -sr2 * 0.8], [sr2 * 1.45, 0],
-      [sr2 * 0.55, sr2 * 0.8], [-sr2 * 1.25, sr2 * 0.72]], p.x * 0.23, 1);
-    ctx.fill(); inkStroke(2);
+    /* v31 需求单纸摞：三层纸错位，封面写「需求」 */
+    for (var pp = 2; pp >= 0; pp--) {
+      ctx.fillStyle = pp === 0 ? (p.elem ? ELEM_INFO[p.elem].color : "#f2ead2") : "#e0d6b8";
+      inkRectPath(-sr2 * 1.3 - pp * 2.4, -sr2 * 0.85 + pp * 2.2, sr2 * 2.5, sr2 * 1.7, p.x * 0.23 + pp, 0.9);
+      ctx.fill(); inkStroke(1.9);
+    }
+    ctx.fillStyle = p.fullCharge ? "#a83a26" : "#7a2e22";
+    ctx.font = Math.max(9, sr2 * 0.85) + "px " + HAND_FONT;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("需求", 0, 0);
     ctx.fillStyle = "rgba(244,233,203,.9)";
     ctx.beginPath(); ctx.ellipse(sr2 * 0.1, -sr2 * 0.34, sr2 * 0.42, sr2 * 0.2, -0.2, 0, 6.283); ctx.fill();
     if (p.fullCharge) {
       ctx.strokeStyle = "rgba(246,227,174,.95)"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
       inkLinePath(-sr2 * 0.7, -sr2 * 0.5, sr2 * 0.9, -sr2 * 0.28, p.x * 0.29, 1.2); ctx.stroke();
     }
+    ctx.restore();
+    return;
+  }
+  if (!p.kind || p.kind === "ranged") {
+    /* v31 已读消息气泡弹 */
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(clamp(p.angle, -0.6, 0.6));
+    var bw2 = 15 + p.r * 1.1, bh2 = 10 + p.r * 0.7;
+    ctx.fillStyle = p.forceCrit ? "#a83a26" : "#7a9e6a";
+    inkRectPath(-bw2 / 2, -bh2 / 2, bw2, bh2, p.x * 0.13, 0.9); ctx.fill(); inkStroke(1.8);
+    ctx.beginPath(); ctx.moveTo(-bw2 / 2 + 2, bh2 / 2); ctx.lineTo(-bw2 / 2 - 3, bh2 / 2 + 4);
+    ctx.lineTo(-bw2 / 2 + 6, bh2 / 2); ctx.closePath(); ctx.fill(); inkStroke(1.4);
+    ctx.fillStyle = "#f4e9cb"; ctx.font = "bold " + Math.max(8, p.r * 0.95) + "px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(p.forceCrit ? "已读!" : "已读", 0, 0.5);
     ctx.restore();
     return;
   }

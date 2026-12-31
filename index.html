@@ -2333,6 +2333,161 @@
   body.compact-landscape #fbtext{padding:8px 12px}
   body.compact-landscape .fbactions .bigbtn{min-height:42px}
   body.compact-landscape #fbcopy{font-size:17px}
+
+  /* ================= v39 手机触摸全面修复 =================
+     根因清单（v38 真机「点不动、滑动不了」）：
+     1) 紧凑/旋转横屏为整屏装下把按钮压到 28-38px、覆盖层 overflow:hidden，
+        超出部分（商店 11 钮/暂停设置+按键重映射/菜单二级/结算按钮）被裁掉够不着；
+     2) 旋转 90° 后原生 pan-y 方向与视觉上下对不上，v38 干脆对三选一类覆盖层
+        touch-action:none，于是商店栏/编程台/图鉴/构筑/反馈等内部滚动区全滑不动；
+     3) 图鉴 #codexpanel 仍是 position:fixed + 96vw/92dvh，在旋转容器里被
+        #stage overflow:hidden 裁剪，关闭钮/滚动区落到屏幕外；
+     4) 点按兜底的 suppressClick 不比对元素，700ms 内下一次真点按也被吞；
+        tapInfo 单例，多指时互相覆盖；
+     5) #menulayoutbtn 绝对定位压住二级菜单「返回」；卡内详情/锁定小钮盖住选卡区。
+     修法：所有可交互目标 >=44px；覆盖层改为可滚动（真横屏原生 pan-y，
+     旋转横屏 touch-action:none + JS 拖拽滚动按视觉方向换算，见脚本 v39 段）；
+     面板一律 container-absolute。不改任何玩法数值。 */
+  button, .wdetailbtn, [role="button"] { min-height:44px; }
+  button { min-width:44px; }
+  .hbtn, .bigbtn, .diffbtn, .rolebtn, .pactbtn, .modebtn, .homebtn, .shopbtn,
+  .lockbtn, .codextab, .fbcat, .fbstar, .bsbtn, .bagbtn, .sellbtn, .suboptbtn,
+  .lawopbtn, .traintool, .trainweaponbtn, #trainexit, .buildnav, button.chip,
+  #buildcount, #buildexpand, #keybinds .bindbtn, .recipe .rc-switch,
+  .weaponcard .wdetailbtn, .fbitem button, #startbtn, #continuebtn,
+  #setupstartbtn, #setupback, .layoutbtns .bigbtn { min-height:44px; }
+  .lockbtn { min-width:72px; padding:8px 14px; }
+  .weaponcard .wdetailbtn { min-width:76px; padding:10px 16px; align-items:center; justify-content:center; }
+  .buildnav { width:44px; height:44px; }
+  .fbstar { min-width:52px; }
+  .bsbtn { min-width:48px; }
+  input[type="text"], textarea { min-height:44px; font-size:16px;
+    -webkit-user-select:text; user-select:text; touch-action:manipulation; }
+  #seedin { min-height:44px; font-size:16px; }
+  .layoutrow input[type="range"] { min-height:44px; }
+  /* HUD 给 44px 按钮留高（原 40px 高 + 30px 钮，手指目标太小） */
+  #hud { height:54px; min-height:54px; }
+  body.force-landscape #hud, body.compact-landscape #hud { height:54px; min-height:54px; }
+  /* 可滚动区统一：原生方向正确时 pan-y + 惯性；旋转横屏在下方改 none 走 JS 拖拽 */
+  .overlay, #shopbar, #sellpanel, #subpanel, #benchpanel, #lawpanel, #codexbody,
+  #buildgroups, #detailrows, #pausebuild, #pauseformula, #endscroll, .fbsheet,
+  #layouteditor, #codexpanel, #buildpanel, #detailpanel, #feedbackpanel {
+    -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  .overlay { overflow-y:auto; overflow-x:hidden; touch-action:pan-y; }
+  #shopbar, #sellpanel, #subpanel, #benchpanel, #lawpanel, #codexbody,
+  #buildgroups, #detailrows, #pausebuild, #pauseformula, #endscroll, .fbsheet {
+    touch-action:pan-y; }
+  #buildchips { -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  /* 面板一律舞台内 absolute（container-absolute），不用 fixed/vw/dvh 尺寸 */
+  #codexpanel { position:absolute; inset:0; padding:10px; }
+  .codexsheet { width:min(860px,100%); max-height:100%; min-height:0; }
+  #codexbody { flex:1 1 auto; min-height:0; }
+  .codextabs, .codexsheet .sheet-close { flex:none; }
+  #sceneanim { position:absolute; inset:0; }
+  #sceneanim .sa-skip { min-height:44px; min-width:76px; display:inline-flex;
+    align-items:center; justify-content:center; padding:10px 16px; }
+  #lawpanel, #sellpanel, #subpanel, #benchpanel {
+    width:min(680px,calc(100% - 16px)); max-height:calc(100% - 16px); }
+  #benchpanel { width:min(760px,calc(100% - 16px)); }
+  .fbsheet { width:min(640px,100%); max-height:100%; }
+  .buildsheet, #detailcard { max-height:100%; min-height:0; }
+  #layouteditor { max-height:calc(100% - 16px); overflow-y:auto; touch-action:pan-y; }
+  /* 二级菜单里「按键布局」不再压住「返回」 */
+  #menu.setup-open #menulayoutbtn { display:none; }
+  #trainstats { pointer-events:none; }
+  /* 紧凑横屏：不再 overflow:hidden 硬塞，内容超高就整层滚动，按钮保持 44px */
+  body.compact-landscape .overlay.open { overflow-y:auto; overflow-x:hidden; }
+  body.compact-landscape #law.open, body.compact-landscape #curio.open {
+    grid-template-rows:auto auto auto auto; align-content:start; }
+  body.compact-landscape #route.open, body.compact-landscape #eventchoice.open {
+    grid-template-rows:auto auto auto; align-content:start; }
+  body.compact-landscape #lawcards, body.compact-landscape #curiocards,
+  body.compact-landscape #routecards, body.compact-landscape #eventcards,
+  body.compact-landscape #formcards, body.compact-landscape #upcards {
+    height:auto; min-height:0; align-self:start; }
+  body.compact-landscape #lawcards .card, body.compact-landscape #curiocards .card,
+  body.compact-landscape #routecards .card, body.compact-landscape #eventcards .card,
+  body.compact-landscape #formcards .card, body.compact-landscape #upcards .card {
+    height:auto; min-height:158px; overflow:visible; }
+  body.compact-landscape #upcards .card { padding-bottom:62px; }
+  body.compact-landscape #menu.open {
+    grid-template-rows:none; grid-auto-rows:auto; align-content:start; }
+  body.compact-landscape .diffbtn, body.compact-landscape .rolebtn,
+  body.compact-landscape .pactbtn, body.compact-landscape .modebtn {
+    min-height:44px; padding:4px 8px; }
+  body.compact-landscape #upgrade.open {
+    grid-template-rows:auto auto auto auto; align-content:start; overflow-y:auto; }
+  body.compact-landscape #shopbar { overflow:visible; }
+  body.compact-landscape #shopbtns .shopbtn { min-height:44px; padding:5px 8px; }
+  body.compact-landscape .bigbtn, body.compact-landscape .hbtn,
+  body.compact-landscape #curioskips, body.compact-landscape #lawopsbtn,
+  body.compact-landscape #pausescreen .bigbtn, body.compact-landscape #pausescreen .hbtn,
+  body.compact-landscape .layoutbtns .bigbtn, body.compact-landscape .fbcat,
+  body.compact-landscape .fbstar, body.compact-landscape .fbactions .bigbtn,
+  body.compact-landscape .lockbtn, body.compact-landscape button.chip,
+  body.compact-landscape .buildgroup .grow .chip,
+  body.compact-landscape #buildcount, body.compact-landscape #buildexpand,
+  body.compact-landscape .lawopbtn, body.compact-landscape .suboptbtn,
+  body.tiny-landscape .bigbtn, body.tiny-landscape .diffbtn,
+  body.tiny-landscape .rolebtn, body.tiny-landscape .modebtn,
+  body.tiny-landscape #lawopsbtn { min-height:44px; }
+  body.compact-landscape .buildnav { width:44px; height:44px; }
+  body.compact-landscape .layoutrow input[type="range"] { min-height:44px; }
+  body.compact-landscape #layouteditor { top:8px; }
+  /* 暂停：公式/构筑各给可滚高度，设置+按键重映射+性能行进网格可滚到达 */
+  body.compact-landscape #pausescreen.open {
+    grid-template-rows:auto auto auto auto auto auto;
+    grid-template-areas:"title title" "btns btns" "formula build"
+      "settings settings" "keybinds keybinds" "perfnote perfnote";
+    align-content:start; overflow-y:auto; }
+  body.compact-landscape #pauseformula, body.compact-landscape #pausebuild {
+    height:168px; max-height:168px; min-height:0; overflow-y:auto; }
+  body.compact-landscape #keybinds { grid-area:keybinds; }
+  body.compact-landscape #perfnote { grid-area:perfnote; }
+  body.compact-landscape #pausescreen .sub { display:none; }
+  /* 结算：明细区保底可滚，按钮 44px 换行也不被裁 */
+  body.compact-landscape #endscreen.open {
+    grid-template-rows:auto auto auto auto auto auto auto;
+    align-content:start; overflow-y:auto; }
+  body.compact-landscape #endscroll { min-height:110px; max-height:230px; }
+  body.compact-landscape #trainbar { max-width:calc(100% - 290px); }
+  body.compact-landscape .traintool { min-height:44px; padding:8px 14px; }
+  body.compact-landscape .trainweaponbtn { min-height:54px; }
+  body.compact-landscape #trainexit { min-height:44px; }
+  /* 旋转横屏：原生滚动方向与视觉相反，全部关掉原生接管（防 pointercancel 吞
+     click），滚动改由 JS 按视觉方向拖拽（脚本 v39 段）；点按不受影响 */
+  body.force-landscape .overlay, body.force-landscape #shopbar,
+  body.force-landscape #sellpanel, body.force-landscape #subpanel,
+  body.force-landscape #benchpanel, body.force-landscape #lawpanel,
+  body.force-landscape #codexbody, body.force-landscape #buildgroups,
+  body.force-landscape #detailrows, body.force-landscape #pausebuild,
+  body.force-landscape #pauseformula, body.force-landscape #endscroll,
+  body.force-landscape .fbsheet, body.force-landscape #layouteditor,
+  body.force-landscape #buildchips { touch-action:none; }
+
+  /* v39 第二轮（探针复查）：面板关闭钮 ID 选择器压过通用 44px、图鉴正文被
+     标签行挤到 78px、反馈关闭钮在滚动折叠下方够不着 */
+  #lawclose, #sellclose, #subclose, #benchclose, #codexclose, #buildclose,
+  #detailclose, body.compact-landscape #lawclose, body.compact-landscape #sellclose,
+  body.compact-landscape #subclose, body.compact-landscape #benchclose {
+    min-height:44px; }
+  /* 滚动面板的关闭/主操作吸底，滑到哪都能关，不用先滚到底 */
+  #lawclose, #sellclose, #subclose, #benchclose {
+    position:sticky; bottom:0; z-index:2; }
+  .fbactions { position:sticky; bottom:0; z-index:2; padding:8px 0 2px;
+    background:linear-gradient(180deg,rgba(240,226,188,0),#e8d5a8 32%); }
+  body.compact-landscape .codexsheet { padding:10px 14px; }
+  body.compact-landscape .codexsheet h2 { font-size:21px; margin:0; }
+  body.compact-landscape .codexsheet .sheet-sub { display:none; }
+  .codextabs { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
+    touch-action:pan-x; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+    scrollbar-width:none; }
+  .codextabs::-webkit-scrollbar { display:none; }
+  .codextab { flex:none; min-height:44px; }
+  body.compact-landscape .codextabs { margin:6px 0; }
+  body.force-landscape .codextabs { touch-action:none; }
+
+  .buildgroup .grow .chip, #endbuild .chip, #pausebuild .chip { min-height:44px; }
 </style>
 </head>
 <body class="overlay-open">
@@ -6067,7 +6222,7 @@ function resetInputState() {
   atkKey = false; atkMouse = false; atkTouch = false; atkBuffer = 0; atkToggleOn = false;
   var abReset = document.getElementById("atkbtn"); if (abReset) abReset.classList.remove("held");
   charging = false; chargeT = 0;
-  hitstopUntil = 0; tapInfo = null;
+  hitstopUntil = 0; tapInfos = {};
   if (typeof joy !== "undefined" && joy) {
     if (joyId !== null && joyId !== undefined) { try { joy.releasePointerCapture(joyId); } catch (e) {} }
     joyId = null;
@@ -16021,18 +16176,21 @@ window.addEventListener("blur", function () {
 
 /* 点按兜底：旋转+可滚动覆盖层里手指轻微漂移会被当成滚动、吞掉 click。
    pointerup 时若仍在同一按钮上且移动很小，直接触发；随后原生 click 被抑制防重复。 */
-var tapInfo = null, suppressClickEl = null, suppressClickUntil = 0;
+var tapInfos = {}, suppressClickEl = null, suppressClickUntil = 0;
+var suppressClickX = -9999, suppressClickY = -9999; /* v39 按 pointerId 分开记，多指不互相覆盖 */
 document.addEventListener("pointerdown", function (ev) {
   var b = ev.target && ev.target.closest ? ev.target.closest("button") : null;
   /* v37 武器详情展开区不走点按兜底，否则兜底把点击重定向到整卡误选武器 */
-  if (ev.target && ev.target.closest && ev.target.closest(".wdetailbtn")) { tapInfo = null; return; }
-  if (inputLocked() && !(b && b.classList.contains("lock-exempt"))) { tapInfo = null; return; }
-  tapInfo = (b && b.id !== "atkbtn" && !b.disabled)
-    ? { el: b, x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, state: state } : null;
+  if (ev.target && ev.target.closest && ev.target.closest(".wdetailbtn")) { delete tapInfos[ev.pointerId]; return; }
+  if (inputLocked() && !(b && b.classList.contains("lock-exempt"))) { delete tapInfos[ev.pointerId]; return; }
+  if (b && b.id !== "atkbtn" && !b.disabled)
+    tapInfos[ev.pointerId] = { el: b, x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, state: state };
+  else delete tapInfos[ev.pointerId];
 });
 document.addEventListener("pointerup", function (ev) {
-  if (!tapInfo || ev.pointerId !== tapInfo.id) return;
-  var info = tapInfo; tapInfo = null;
+  var info = tapInfos[ev.pointerId];
+  if (!info) return;
+  delete tapInfos[ev.pointerId];
   /* 按下和松开不在同一界面（波次结束切屏等）：这次点按作废，绝不落到新界面 */
   if (!(info.el.classList && info.el.classList.contains("lock-exempt")) &&
       (info.state !== state || inputLocked())) return;
@@ -16040,10 +16198,11 @@ document.addEventListener("pointerup", function (ev) {
   var moved = Math.hypot(ev.clientX - info.x, ev.clientY - info.y);
   if (b === info.el && moved < 22 && performance.now() - info.t < 900 && !info.el.disabled) {
     suppressClickEl = info.el; suppressClickUntil = performance.now() + 700;
+    suppressClickX = info.x; suppressClickY = info.y;
     info.el.click();
   }
 });
-document.addEventListener("pointercancel", function () { tapInfo = null; });
+document.addEventListener("pointercancel", function (ev) { delete tapInfos[ev.pointerId]; });
 document.addEventListener("click", function (ev) {
   var b = ev.target && ev.target.closest ? ev.target.closest("button") : null;
   if (b && b.blur) b.blur(); /* 防空格/回车把已点过的按钮再触发一遍 */
@@ -16053,8 +16212,14 @@ document.addEventListener("click", function (ev) {
     ev.preventDefault(); ev.stopPropagation(); return;
   }
   /* 兜底已处理这次点按：随后的原生 click 必须吞掉，否则会落到新出现的界面上连选两层
-     （选完强化直接跳进路线地牢/商店，正是“选完动不了”的根源） */
-  if (ev.isTrusted && suppressClickEl && performance.now() < suppressClickUntil) {
+     （选完强化直接跳进路线地牢/商店，正是“选完动不了”的根源）。
+     v39 只吞同一次物理点按：同一元素，或落点在 28px 内（界面已切换、click 被
+     重定向到新界面同位置按钮，如练功房退出落点正压菜单「设置」）；换个位置的
+     真点按不再被 700ms 窗口误吞。 */
+  if (ev.isTrusted && suppressClickEl && performance.now() < suppressClickUntil &&
+      (b === suppressClickEl ||
+       (ev.target && suppressClickEl.contains && suppressClickEl.contains(ev.target)) ||
+       Math.hypot(ev.clientX - suppressClickX, ev.clientY - suppressClickY) < 28)) {
     ev.preventDefault(); ev.stopPropagation(); suppressClickEl = null;
   }
 }, true);
@@ -16783,6 +16948,93 @@ requestAnimationFrame(loop);
   window.__fbEntry = fbEntry;
   window.openFeedback = openFeedback;
   window.closeFeedback = closeFeedback;
+})();
+
+/* ================= v39 旋转横屏拖拽滚动 =================
+   竖屏手机整页 rotate(90deg) 时，原生 pan-y 按未旋转坐标判定方向，手指按
+   视觉上下滑会被当横向手势接管/取消（pointercancel 吞 click、列表滑不动）。
+   旋转模式下滚动区 touch-action:none（见 CSS v39 段），这里用 pointer 事件
+   按视觉方向拖拽：视觉上滑 = 屏幕 +x，scrollTop += dx；视觉左滑 = 屏幕 +y，
+   scrollLeft += dy（与摇杆/布局拖动的坐标换算同一套）。
+   规则：移动 <10px 不算拖拽，点按原样走 click/点按兜底；一旦拖拽，取消该指
+   的点按兜底并抑制其原生 click，绝不误选卡。只认一根拖拽指：双拇指还按着
+   摇杆/攻击键时，第三指照样能拖列表/点卡（摇杆/攻击键不进拖拽候选）。
+   真横屏/桌面不启用，原生 pan-y 滚动照常。 */
+(function () {
+  var SCROLL_SEL = ".overlay,#shopbar,#sellpanel,#subpanel,#benchpanel,#lawpanel," +
+    "#codexbody,#buildgroups,#detailrows,#pausebuild,#pauseformula,#endscroll," +
+    ".fbsheet,#layouteditor,#buildchips,.codextabs";
+  var drag = null, momentumRaf = 0;
+  function scrollablesFrom(target) {
+    var out = [], el = target && target.closest ? target.closest(SCROLL_SEL) : null;
+    while (el) {
+      if (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2)
+        out.push(el);
+      el = el.parentElement && el.parentElement.closest
+        ? el.parentElement.closest(SCROLL_SEL) : null;
+    }
+    return out;
+  }
+  function applyDelta(list, dTop, dLeft) {
+    for (var i = 0; i < list.length && (dTop || dLeft); i++) {
+      var el = list[i];
+      if (dTop && el.scrollHeight > el.clientHeight + 2) {
+        var before = el.scrollTop;
+        el.scrollTop = before + dTop;
+        dTop -= (el.scrollTop - before);
+      }
+      if (dLeft && el.scrollWidth > el.clientWidth + 2) {
+        var beforeL = el.scrollLeft;
+        el.scrollLeft = beforeL + dLeft;
+        dLeft -= (el.scrollLeft - beforeL);
+      }
+    }
+  }
+  document.addEventListener("pointerdown", function (ev) {
+    if (!isForceLandscape() || drag) return;
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    if (t.closest("#joy,#atkbtn,#dodgebtn,#blankbtn,canvas,input[type=range],select")) return;
+    if (typeof layoutEditing !== "undefined" && layoutEditing) return;
+    var list = scrollablesFrom(t);
+    if (!list.length) return;
+    cancelAnimationFrame(momentumRaf);
+    drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, list: list,
+      active: false, vx: 0, vy: 0, t: performance.now(),
+      btn: t.closest("button") };
+  });
+  document.addEventListener("pointermove", function (ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    if (!drag.active) {
+      if (Math.hypot(dx, dy) < 10) return;
+      drag.active = true;
+      if (typeof tapInfos !== "undefined") delete tapInfos[drag.id];
+    }
+    var now = performance.now(), dt = Math.max(1, now - drag.t);
+    drag.vx = dx / dt; drag.vy = dy / dt; drag.t = now;
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    applyDelta(drag.list, dx, dy); /* 视觉上滑(dx>0)->scrollTop 增；视觉左滑(dy>0)->scrollLeft 增 */
+    ev.preventDefault();
+  }, { passive: false });
+  function endDrag(ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    var d = drag; drag = null;
+    if (!d.active) return;
+    if (d.btn) { suppressClickEl = d.btn; suppressClickUntil = performance.now() + 700;
+      suppressClickX = ev.clientX; suppressClickY = ev.clientY; }
+    var vx = d.vx, vy = d.vy;
+    if (Math.hypot(vx, vy) < 0.08) return;
+    var last = performance.now();
+    (function step(now) {
+      var dt = Math.min(50, now - last); last = now;
+      applyDelta(d.list, vx * dt, vy * dt);
+      vx *= 0.94; vy *= 0.94;
+      if (Math.hypot(vx, vy) > 0.02) momentumRaf = requestAnimationFrame(step);
+    })(last);
+  }
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
 })();
 </script>
 </body>

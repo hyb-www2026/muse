@@ -2488,6 +2488,24 @@
   body.force-landscape .codextabs { touch-action:none; }
 
   .buildgroup .grow .chip, #endbuild .chip, #pausebuild .chip { min-height:44px; }
+
+  /* v40 开局选武器 + 商店售出态 */
+  #weaponrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;flex:1 1 auto;min-width:0}
+  .weaponbtn{min-height:58px;padding:6px 5px;text-align:center;white-space:normal}
+  .weaponbtn b{display:block;font-size:14.5px;line-height:1.2}
+  .weaponbtn small{display:block;font-size:11px;line-height:1.3;margin-top:2px}
+  .weaponbtn .wdetail-link{display:inline-block;margin-top:3px;font-size:11.5px;font-weight:800;text-decoration:underline;min-height:20px}
+  #weapondetail{flex:1 1 100%;text-align:left;font-size:13px;line-height:1.5;padding:8px 11px;border:2px solid rgba(43,30,18,.55);border-radius:10px;background:rgba(244,233,203,.75);color:#2b1e12}
+  body.compact-landscape .weaponbtn,body.force-landscape .weaponbtn{min-height:44px;padding:3px 4px}
+  body.compact-landscape .weaponbtn b,body.force-landscape .weaponbtn b{font-size:12.5px}
+  body.compact-landscape .weaponbtn small,body.force-landscape .weaponbtn small{font-size:9.5px;line-height:1.25}
+  body.compact-landscape .weaponbtn .wdetail-link,body.force-landscape .weaponbtn .wdetail-link{font-size:10px;min-height:16px;margin-top:1px}
+  body.compact-landscape #menu.setup-open .keys,body.force-landscape #menu.setup-open .keys{display:none}
+  body.compact-landscape #menu.setup-open h1,body.force-landscape #menu.setup-open h1{display:none}
+  body.compact-landscape #menu.setup-open>.sub,body.force-landscape #menu.setup-open>.sub{display:none}
+  body.compact-landscape #menu.setup-open .sub.setup-only,body.force-landscape #menu.setup-open .sub.setup-only{margin:2px 0 4px !important;font-size:12px}
+  .card.soldout{opacity:.45;filter:grayscale(.7)}
+  .card.soldout .price-tag{background:#5a4630;color:#f4e9cb}
 </style>
 </head>
 <body class="overlay-open">
@@ -2604,7 +2622,12 @@
           <button class="pactbtn" type="button" data-pact="allnight">通宵契约<small>怪血+45%·伤害+25%·精英+13% · 金币+80%</small></button>
         </div>
       </div>
-      <p class="sub setup-only" style="margin:4px 0 8px">开局只发基础订书机——打完第一波，局内武器三选一（商店也能换武器）</p>
+      <div class="pickrow setup-only">
+        <span class="picklabel">武器</span>
+        <div id="weaponrow" role="group" aria-label="开局武器选择"></div>
+        <div id="weapondetail" style="display:none"></div>
+      </div>
+      <p class="sub setup-only" style="margin:4px 0 8px">开局就选武器，五把全开；点「详情」看完打法再选。局内商店可换武器、买副武器。</p>
       <button id="setupstartbtn" class="setup-only" type="button">开始上班</button>
       <div class="keys setup-only">移动 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 / 虚拟摇杆　·　攻击 按住 <kbd>空格</kbd> / <kbd>J</kbd> / 鼠标 / 红色按钮　·　<kbd>Shift</kbd> 闪避翻滚　·　<kbd>F</kbd> 清弹</div>
     </div>
@@ -3505,10 +3528,10 @@ var FORMS = {
   ranged: { id: "ranged", name: "钉钉已读狙击枪", icon: "钉", verb: "狙", dmg: 16, interval: 0.34, projSpeed: 830, projLife: 1.3, projR: 7, basePierce: 0,
     wand: { cap: 4, mana: 105, regen: 50, delay: 0.18, recharge: 0.15, spread: 2.5, shotCost: 5, noun: "已读枪" },
     desc: "【狙】消息轰炸：站定蓄势，蓄满一发「已读」弱点必暴，装死也得回；跑射散布大。拉开站桩点名催回复。" },
-  melee: { id: "melee", name: "裁员大刀", icon: "裁", verb: "连", dmg: 20, interval: 0.50, projSpeed: 560, projLife: 0.42, projR: 23, basePierce: 1,
+  melee: { id: "melee", name: "裁员大刀", icon: "裁", verb: "连", dmg: 21, interval: 0.50, projSpeed: 560, projLife: 0.42, projR: 23, basePierce: 1,
     wand: { cap: 4, mana: 110, regen: 44, delay: 0.30, recharge: 0.20, spread: 7, shotCost: 8, noun: "裁员刀" },
     desc: "【连】周报剑气三段连招，第三刀「优化通知」大剑气穿一排，越连越快，贴身回精力。贴脸别停手，刀刀是通知。" },
-  orbit: { id: "orbit", name: "工牌飞刃", icon: "牌", verb: "绞", dmg: 26, interval: 0.32, projSpeed: 0, projLife: 0, projR: 16, basePierce: 0,
+  orbit: { id: "orbit", name: "工牌飞刃", icon: "牌", verb: "绞", dmg: 23, interval: 0.32, projSpeed: 0, projLife: 0, projR: 16, basePierce: 0,
     wand: { cap: 4, mana: 125, regen: 46, delay: 0.14, recharge: 0.12, spread: 0, shotCost: 0, drain: 17, noun: "工牌" },
     desc: "【绞】工牌挂绳甩成环，会议纪要跟着绕：按住收缩绞杀攒护盾，松手扩张清场。钻怪堆呼吸打法，刷脸也刷怪。" },
   charge: { id: "charge", name: "打印机重炮", icon: "打", verb: "轰", dmg: 26, interval: 0.54, projSpeed: 640, projLife: 1.25, projR: 12, basePierce: 1,
@@ -3519,13 +3542,50 @@ var FORMS = {
     desc: "【印】财务骑缝章：盖章叠印三层引爆，震波击退清弹。站桩控场专盖精英，报销单一张不漏。" }
 };
 
-/* v37 武器介绍短句（一行看懂打法）+ 详情展开全文；开局只发基础订书机，
-   第一波后局内三选一正式武器，商店可花金币换武器——开始界面只选难度/身份 */
+/* v40 武器介绍短句（一行看懂打法）+ 详情展开全文；开局在开始界面选正式武器，
+   商店可花金币换武器/买副武器 */
 FORMS.ranged.short = "站定蓄势点名，蓄满弱点必暴";
 FORMS.melee.short = "三段连招越打越快，贴脸别停手";
 FORMS.orbit.short = "飞刃绕身，按住收缩绞杀、松手扩张";
 FORMS.charge.short = "蓄力三档一炮，蓄过半霸体顶怪";
 FORMS.stamp.short = "盖章叠印三层引爆，震波控场";
+var menuWeaponId = "ranged";
+function renderMenuWeapons() {
+  var wrap = document.getElementById("weaponrow");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  Object.keys(FORMS).forEach(function (k) {
+    var f = FORMS[k];
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rolebtn weaponbtn" + (menuWeaponId === k ? " sel" : "");
+    btn.setAttribute("data-menuweapon", k);
+    btn.innerHTML = "<b>" + f.icon + " " + f.name + "</b><small>" + f.short + '</small><span class="wdetail-link">详情 ▾</span>';
+    btn.addEventListener("click", function () {
+      menuWeaponId = k;
+      renderMenuWeapons();
+      beep(760, 0.1, "triangle", 0.05, 200);
+    });
+    var dlink = btn.querySelector(".wdetail-link");
+    if (dlink) dlink.addEventListener("click", function (ev) {
+      ev.stopPropagation(); ev.preventDefault();
+      menuWeaponId = k;
+      var det = document.getElementById("weapondetail");
+      renderMenuWeapons();
+      if (det) {
+        var open = det.style.display !== "none" && det.getAttribute("data-for") === k;
+        det.style.display = open ? "none" : "block";
+        det.setAttribute("data-for", k);
+        det.innerHTML = "<b>" + f.name + "</b>：" + f.desc + "<br>基础伤害 " + f.dmg +
+          " · 攻击间隔 " + f.interval + "s · 精力 " + f.wand.mana + "（回充 " + f.wand.regen +
+          "/s）· 周期 " + (f.wand.delay + f.wand.recharge).toFixed(2) + "s · 散布 ±" + f.wand.spread + "°" +
+          (f.wand.drain ? " · 耗能 " + f.wand.drain + "/s" : " · " + f.wand.shotCost + " 精力/发");
+      }
+      beep(660, 0.08, "sine", 0.04, 180);
+    }, true);
+    wrap.appendChild(btn);
+  });
+}
 function staplerForm() {
   var f = {};
   for (var k in FORMS.ranged) f[k] = FORMS.ranged[k];
@@ -3559,50 +3619,50 @@ var ROLES = {
 function roleCfg() { return ROLES[roleId] || ROLES.intern; }
 
 var UPGRADES = [
-  { id: "count", name: "数量 +1", icon: "数", meme: false, max: 6,
+  { id: "count", name: "数量 +1", icon: "数", meme: false, max: 3,
     desc: "攻击数量永久 +1。简单粗暴，叠满就是弹幕本幕。",
     trans: { ranged: "多发一条已读消息", melee: "多挥一道周报剑气", orbit: "多一张工牌绕身", charge: "多一台并联打印机，蓄力同发多一摞需求单" } },
-  { id: "explosion", name: "爆炸", icon: "爆", meme: false, max: 5,
+  { id: "explosion", name: "爆炸", icon: "爆", meme: false, max: 4,
     desc: "命中时产生爆炸，对周围敌人造成范围伤害。叠得越多炸得越圆。",
     trans: { ranged: "子弹命中爆炸", melee: "斩击落点冲击波", orbit: "飞刃命中爆炸，移动雷区", charge: "重炮弹命中爆炸，满蓄爆裂再叠一层" } },
-  { id: "bounce", name: "弹跳", icon: "跳", meme: false, max: 4,
+  { id: "bounce", name: "弹跳", icon: "跳", meme: false, max: 3,
     desc: "命中后自动弹向附近另一个敌人，每弹一次伤害叠加 +22%，越弹越疼。怪堆里自己传导，传到最后一下最狠。",
     trans: { ranged: "子弹在怪堆里弹跳", melee: "飞刃跳斩下一个", orbit: "飞刃命中后电弧跳向邻居", charge: "重炮弹命中后弹向邻居，越弹越疼" } },
-  { id: "pierce", name: "穿透 +1", icon: "穿", meme: false, max: 4,
+  { id: "pierce", name: "穿透 +1", icon: "穿", meme: false, max: 3,
     desc: "攻击可以多穿过一个敌人。排成一列的怪最怕这个。",
     trans: { ranged: "子弹穿怪而过", melee: "剑气穿透更深", orbit: "飞刃切割更利落，伤害 +15%", charge: "重炮弹穿透更深，一炮串一排" } },
   { id: "homing", name: "追踪", icon: "追", meme: false, max: 3,
-    desc: "攻击自动拐弯追敌人。瞄准本来就是自动的，现在连走位都帮你预判。",
+    desc: "攻击自动拐弯追敌人，伤害 +4%。瞄准本来就是自动的，现在连走位都帮你预判。",
     trans: { ranged: "子弹拐弯追踪", melee: "剑气自动修正方向", orbit: "飞刃半径变大，追着怪转", charge: "重炮弹拐弯追踪，蓄力不用怕打空" } },
   { id: "haste", name: "连打", icon: "连", meme: false, max: 4,
     desc: "每第 5 次命中额外补一击（60% 伤害，不触发攻击链）。叠层减少触发次数：4 层每第 2 次命中就补刀。不是攻速数值，是打击节奏。",
     trans: { ranged: "开火更勤", melee: "挥剑更勤", orbit: "判定刷新更勤", charge: "蓄力更快、发射后摇更短" } },
   { id: "flyspeed", name: "穿云弹", icon: "飞", meme: false, max: 4,
-    desc: "弹速 +22%，命中时高速冲击让普通怪短暂僵直 0.22 秒（精英/Boss 免疫）。飞得快不只是数值，是控场。",
+    desc: "弹速 +16%，命中时高速冲击让普通怪短暂僵直 0.22 秒（精英/Boss 免疫）。飞得快不只是数值，是控场。",
     trans: { ranged: "弹速和射程提升", melee: "剑气飞得更快更远", orbit: "飞刃转速 + 判定频率双涨，收益翻倍", charge: "炮弹飞得更快更远，满蓄更难躲" } },
   { id: "crit", name: "弱点狙击", icon: "暴", meme: false, max: 4,
-    desc: "暴击率 +10%，且暴击给目标贴「破绽」3 秒（受到所有伤害 +25%），能喂给攻击链引信/雷罚。暴击从数字变成标记来源。",
+    desc: "暴击率 +8%，且暴击给目标贴「破绽」3 秒（受到所有伤害 +25%），能喂给攻击链引信/雷罚。暴击从数字变成标记来源。",
     trans: { ranged: "子弹暴击", melee: "剑气暴击", orbit: "飞刃暴击", charge: "重炮弹暴击，黄字大得吓人" } },
-  { id: "lifesteal", name: "溢血护盾", icon: "血", meme: false, max: 4,
-    desc: "造成伤害的 3% 转化为治疗，满血溢出部分转成护盾。打得越狠，盾越厚。",
+  { id: "lifesteal", name: "溢血护盾", icon: "血", meme: false, max: 3,
+    desc: "造成伤害的 1.5% 转化为治疗（单次封顶 2.5 血），满血溢出部分转成护盾。打得越狠，盾越厚。",
     trans: { ranged: "子弹吸血", melee: "剑气吸血", orbit: "飞刃吸血", charge: "重炮弹吸血，一炮回一大口" } },
   { id: "split", name: "分裂", icon: "分", meme: false, max: 3,
     desc: "攻击命中后分裂成两片小碎片继续飞，碎片伤害减半。叠得越多，碎得越细。",
     trans: { ranged: "子弹命中分裂成两片", melee: "剑气碎成两道小剑气", orbit: "飞刃命中甩出两片碎刃", charge: "重炮弹命中分裂成两片小炮弹" } },
   { id: "guide", name: "追踪芯片", icon: "导", meme: false, max: 3,
-    desc: "强力制导：攻击拐弯更狠，绕墙追怪。装上它，子弹比你还认路。",
+    desc: "强力制导：攻击拐弯更狠，绕墙追怪，伤害 +6%。装上它，子弹比你还认路。",
     trans: { ranged: "子弹大角度拐弯追踪", melee: "剑气自动锁头修正", orbit: "飞刃半径再变大", charge: "重炮弹大角度制导，绕墙追怪" } },
   { id: "crit2", name: "暴击连锁", icon: "击", meme: false, max: 4,
     desc: "暴击率 +8%，且暴击时电弧跳向附近 1 只敌人（叠层多跳）。暴击从单点大数字变成清场触发器。",
     trans: { ranged: "子弹更爱暴击", melee: "剑气更爱暴击", orbit: "飞刃更爱暴击", charge: "重炮弹更爱暴击，满蓄暴击直接清场" } },
-  { id: "killheal", name: "急救包", icon: "愈", meme: false, max: 4,
+  { id: "killheal", name: "急救包", icon: "愈", meme: false, max: 3,
     desc: "击杀时概率回 3 血并获得护盾 +4 和短暂加速。怪就是移动血包，杀完还能跑。",
     trans: { ranged: "打死怪概率回血", melee: "砍死怪概率回血", orbit: "转死怪概率回血", charge: "重炮轰死怪概率回血" } },
   { id: "movespeed", name: "疾风步", icon: "跑", meme: false, max: 4,
-    desc: "移动中攻速 +14%/层、移速 +6%/层；站定失效。逼你边走位边输出，正好克甲方的站桩惩罚。",
+    desc: "移动中攻速 +10%/层、移速 +6%/层；站定失效。逼你边走位边输出，正好克甲方的站桩惩罚。",
     trans: { ranged: "边跑边射", melee: "贴脸更快", orbit: "带着飞刃跑圈", charge: "蓄力时挪得快一点，边蓄边走位" } },
-  { id: "bigsize", name: "重型弹头", icon: "大", meme: false, max: 4,
-    desc: "攻击体型 +25%，命中击退大幅增强，小怪被砸得站不稳（精英/Boss 不吃击退）。大就是正义，还带物理。",
+  { id: "bigsize", name: "重型弹头", icon: "大", meme: false, max: 3,
+    desc: "攻击体型 +18%，命中击退大幅增强，小怪被砸得站不稳（精英/Boss 不吃击退）。大就是正义，还带物理。",
     trans: { ranged: "子弹变大颗", melee: "剑气变宽", orbit: "飞刃变大片", charge: "炮弹变大颗，判定范围更夸张" } },
 
   { id: "elemfire", name: "点火", icon: "火", meme: false, max: 4, elem: "fire",
@@ -3634,7 +3694,7 @@ var UPGRADES = [
     desc: "攻击时连发一串文字弹（喷 / 典 / 急），扇形散射。现实里唯唯诺诺，地牢里重拳出击。",
     trans: { ranged: "子弹 + 键盘连发", melee: "剑气里全是字", orbit: "转着圈喷人", charge: "重炮 + 键盘连发，蓄力间隙也不停火" } },
   { id: "koi", name: "锦鲤", icon: "鲤", meme: true, max: 3,
-    desc: "转发这条锦鲤：击杀时概率掉双倍金币，商店刷新小概率免费。运气也是构筑的一部分。",
+    desc: "转发这条锦鲤：金币掉落 +8%，击杀时概率掉双倍金币，商店刷新小概率免费。运气也是构筑的一部分。",
     trans: { ranged: "打死怪概率双倍金币", melee: "砍死怪概率双倍金币", orbit: "转死怪概率双倍金币", charge: "轰死怪概率双倍金币" } },
   { id: "catpaw", name: "猫猫拳", icon: "猫", meme: true, max: 4,
     desc: "一只猫爪潜伏在你身边，周期性自动对近身敌人连打三拳。伤害不高，侮辱性极强，怪被打得一愣一愣。",
@@ -3654,22 +3714,22 @@ var UPGRADES = [
     desc: "任务：选下后累计移动 12000 距离（约绕场跑两圈半），移速 +15%、生命上限 +20 并回满这 20 点。办卡一时爽，跑完火葬场变健身房。",
     trans: { ranged: "跑满后风筝更滑溜", melee: "跑满后贴脸更快更肉", orbit: "跑满后带着飞刃跑圈", charge: "跑满后蓄力走位更滑溜更肉" } },
   { id: "qnight", name: "熬夜冠军", icon: "夜", meme: true, max: 1, kind: "quest", rarity: "prismatic",
-    quest: { goal: 60, unit: "秒", label: "血量低于 30% 累计存活 60 秒" },
-    desc: "任务：在血量低于 30% 的状态下累计存活 60 秒，吸血效果翻倍（还没有吸血则直接获得 2%）。残血不回头，冠军就是你。",
+    quest: { goal: 45, unit: "秒", label: "血量低于 30% 累计存活 45 秒" },
+    desc: "任务：在血量低于 30% 的状态下累计存活 45 秒，吸血效果翻倍（还没有吸血则直接获得 2%）。残血不回头，冠军就是你。",
     trans: { ranged: "残血子弹吸血翻倍", melee: "残血剑气吸血翻倍", orbit: "残血飞刃吸血翻倍", charge: "残血重炮吸血翻倍" } },
 
   /* 代价型强化：强，但负面写明 */
   { id: "glass", name: "玻璃大炮", icon: "玻", meme: false, max: 2, kind: "cost", rarity: "gold",
     cost: "生命上限 -30",
-    desc: "伤害 +60%，但生命上限 -30。输出拉满，身板是玻璃的——一碰就碎，碎之前先把怪清了。",
-    trans: { ranged: "子弹伤害 +60%，血上限 -30", melee: "剑气伤害 +60%，血上限 -30", orbit: "飞刃伤害 +60%，血上限 -30", charge: "重炮伤害 +60%，血上限 -30，满蓄一炮入魂" } },
-  { id: "adrenaline", name: "肾上腺素", icon: "肾", meme: false, max: 2, kind: "cost", rarity: "silver",
+    desc: "伤害 +42%，但生命上限 -30。输出拉满，身板是玻璃的——一碰就碎，碎之前先把怪清了。",
+    trans: { ranged: "子弹伤害 +42%，血上限 -30", melee: "剑气伤害 +42%，血上限 -30", orbit: "飞刃伤害 +42%，血上限 -30", charge: "重炮伤害 +42%，血上限 -30，满蓄一炮入魂" } },
+  { id: "adrenaline", name: "肾上腺素", icon: "肾", meme: false, max: 2, kind: "cost", rarity: "gold",
     cost: "受伤 +25%",
-    desc: "攻速 +40%，但受到的伤害 +25%。手速起飞，挨打也更疼，走位别失误。",
-    trans: { ranged: "开火快四成，挨打疼四分之一", melee: "挥剑快四成，贴脸更危险", orbit: "判定快四成，圈里更危险", charge: "蓄力快四成，挨打疼四分之一" } },
+    desc: "攻速 +28%，但受到的伤害 +25%。手速起飞，挨打也更疼，走位别失误。",
+    trans: { ranged: "开火快近三成，挨打疼四分之一", melee: "挥剑快近三成，贴脸更危险", orbit: "判定快近三成，圈里更危险", charge: "蓄力快近三成，挨打疼四分之一" } },
   { id: "greed", name: "贪婪", icon: "贪", meme: true, max: 2, kind: "cost", rarity: "gold",
     cost: "商店价格 +30%",
-    desc: "金币掉落 +80%，但商店所有价格 +30%。怪的钱包薅光，老板的钱包也薅你。",
+    desc: "金币掉落 +50%，但商店所有价格 +30%。怪的钱包薅光，老板的钱包也薅你。",
     trans: { ranged: "打钱快，买东西贵", melee: "砍钱快，买东西贵", orbit: "转钱快，买东西贵", charge: "打钱快，买东西贵" } },
   { id: "giant", name: "巨人症", icon: "巨", meme: true, max: 1, kind: "cost", rarity: "prismatic",
     cost: "移速 -15%，体型变大更易挨打",
@@ -3691,7 +3751,7 @@ var UPGRADES = [
     desc: "受到伤害 -8%，且挨打时向周围爆出荆棘反击（每 0.8 秒最多一次，层数越高扎得越疼）。怪贴脸打你，自己先掉血。",
     trans: { ranged: "远程输出，近身有荆棘护体", melee: "贴脸互砍，对面先被扎", orbit: "飞刃圈里再加一层荆棘", charge: "蓄力站桩有荆棘护体" } },
   { id: "swiftstep", name: "疾风步", icon: "疾", meme: false, max: 3,
-    desc: "移动速度 +8%；移动中攻速 +10%（叠卡更明显）。边跑边打，风一样的打工人，走位和输出一起拉满。",
+    desc: "移动速度 +8%；移动中攻速 +8%/层。边跑边打，风一样的打工人，走位和输出一起拉满。",
     trans: { ranged: "边跑边射，射得更快", melee: "跑动中挥剑更勤", orbit: "带着飞刃跑圈，判定更密", charge: "边跑边蓄，蓄得更快" } },
   { id: "focus", name: "专注", icon: "注", meme: false, max: 3, rarity: "gold",
     desc: "站立不动积攒专注（每 0.5 秒一层，上限 6 层），每层伤害 +3%、暴击率 +2%（叠卡每层更值钱）；移动会快速掉层。站桩流的冥想时刻。",
@@ -3700,7 +3760,7 @@ var UPGRADES = [
     desc: "击杀叠嗜血层数（上限 15 层），每层攻速 +1.5%；3 秒没击杀开始掉层；每累计击杀 12 只回 4 血。杀红了眼，手速自己起飞。",
     trans: { ranged: "越杀开火越快", melee: "越砍挥剑越快", orbit: "越转判定越密", charge: "越杀蓄力越快" } },
   { id: "artisan", name: "工匠之心", icon: "匠", meme: true, max: 2, rarity: "prismatic",
-    desc: "商店价格 -12%；每次获得强化（买的、选的、模块都算）永久伤害 +1.5%，上限 +30%。慢慢打磨你的武器，构筑越完整，匠心越滚烫。",
+    desc: "商店价格 -12%；每次获得强化（买的、选的、模块都算）永久伤害 +1%，上限 +18%。慢慢打磨你的武器，构筑越完整，匠心越滚烫。",
     trans: { ranged: "手炮越打磨越强", melee: "长剑越打磨越利", orbit: "飞刃越打磨越锋利", charge: "重炮越打磨越强" } },
   /* v27 联动强化：资源之间互相转化，正负收益都写明，构筑成流派 */
   { id: "overflow", name: "溢出电池", icon: "溢", meme: true, max: 3, rarity: "gold", link: "energy",
@@ -3732,15 +3792,15 @@ var UPGRADES = [
     trans: { ranged: "子弹不停火，精力跟得上", melee: "剑气不停挥", orbit: "飞刃转更久不用停", charge: "蓄力不断档", stamp: "盖章不停手" } },
   { id: "overclock", name: "超频散热", icon: "频", meme: true, max: 2, kind: "cost", rarity: "prismatic",
     cost: "精力消耗 +35%",
-    desc: "攻速 +45%、伤害 +15%，但每发精力消耗 +35%。机器超频了，散热靠你的走位和松手时机。",
+    desc: "攻速 +30%、伤害 +10%，但每发精力消耗 +35%。机器超频了，散热靠你的走位和松手时机。",
     trans: { ranged: "射速起飞，精力烧得也快", melee: "挥剑如风，精力烧得快", orbit: "飞刃判定更密，耗能更高", charge: "蓄力飞快，耗能更高", stamp: "盖章如雨，耗能更高" } },
   { id: "bloodpact", name: "血契", icon: "契", meme: false, max: 1, kind: "cost", rarity: "prismatic",
     cost: "生命上限 -25，受伤 +15%",
-    desc: "伤害 +50%、吸血 +3%，但生命上限 -25、受伤 +15%。拿命签的合同，输出对得起代价。",
+    desc: "伤害 +35%、吸血 +2%，但生命上限 -25、受伤 +15%。拿命签的合同，输出对得起代价。",
     trans: { ranged: "子弹伤害大涨，靠吸血活", melee: "贴脸吸血越砍越满", orbit: "圈内吸血永动机", charge: "一炮回一大口", stamp: "震波吸血清场" } },
   { id: "gambler", name: "赌徒骰子", icon: "骰", meme: true, max: 2, kind: "cost", rarity: "gold",
     cost: "非暴击伤害 -20%",
-    desc: "暴击率 +25%、暴击伤害再 +35%，但非暴击伤害 -20%。要么黄字清场，要么刮痧——骰子已经掷出去了。",
+    desc: "暴击率 +18%、暴击伤害再 +35%，但非暴击伤害 -20%。要么黄字清场，要么刮痧——骰子已经掷出去了。",
     trans: { ranged: "远距暴击一发入魂", melee: "剑气暴击扫一排", orbit: "飞刃暴击连环黄字", charge: "满蓄暴击直接清场", stamp: "章印暴击盖出红印" } },
   /* v38 移动/防御构筑：走位和挨打都变成构筑的一部分，不再只是数值 */
   { id: "chairrush", name: "办公椅冲撞", icon: "椅", meme: true, max: 3, rarity: "gold",
@@ -4015,7 +4075,7 @@ function weaponText() {
 var shield = 0, spentBank = 0, odDrainAcc = 0, linkMsgCd = 0;
 var propCredit = null, propKillMsgCd = 0; /* 场景利用击杀播报窗口 */
 function shieldMax() {
-  return 25 + 20 * (S ? S.overflow : 0) + (hasCurio("powerbank") ? 20 : 0);
+  return 15 + 20 * (S ? S.overflow : 0) /* v40 基础护盾下调 */ + (hasCurio("powerbank") ? 20 : 0);
 }
 function overdraftCap() {
   var mana = (form && form.wand) ? form.wand.mana : 100;
@@ -4053,7 +4113,7 @@ function linkState() {
     L.regen += 0.30 + 0.15 * S.dualhp;
     L.tags.push("残血疯狗");
   }
-  L.dmg = Math.min(0.95, L.dmg);
+  L.dmg = Math.min(0.65, L.dmg); /* v40 联动增伤封顶下调 */
   return L;
 }
 function linkText() {
@@ -4207,8 +4267,8 @@ function resetV22() {
 }
 
 /* 稀有度：银=基础数值，金=强力/机制，棱彩=梗王/任务终局/代价大件 */
-var RARITY_GOLD = { count:1, explosion:1, split:1, elemfire:1, elemice:1, elemvolt:1, guide:1,
-  loading:1, banana:1, keyboard:1, koi:1, catpaw:1 };
+var RARITY_GOLD = { count:1, explosion:1, split:1, elemfire:1, elemice:1, elemvolt:1, crit2:1,
+  loading:1, banana:1, keyboard:1, catpaw:1 }; /* v40 稀有度对强度：导引/锦鲤是银档功能件 */
 var RARITY_PRISM = { danmaku:1, notfound:1, hotpot:1 };
 function rarityOf(u) {
   if (u.rarity) return u.rarity;
@@ -4434,7 +4494,9 @@ var curioPending = false; // 本波结束是否掉奇物
 var bossRewardPending = false, bossRewardText = "", curioNext = null; // Boss 击杀奖励
 var pendingDoor = false, currentDoor = false; // 地图上没有的门：下波生效
 var killTimes = [], lastStreakTier = 0;       // 连杀播报
-var lockedId = null;        // 商店锁定：被锁定的强化 id，刷新/下一轮三选一不换掉
+var lockedId = null;        // 旧锁定 id（兼容存档/渲染）
+var shopStock = [];         // v40 商店四件货 [{u,price,sold}]，买一件少一件不补货
+var lockedShopItem = null;  // v40 锁定带到下个商店 {id,price} 冻价
 var quests = {};            // 任务强化进度 id -> { prog, done }
 var endless = false;        // 无尽模式：通关后继续加班
 var lastPrismSig = "";      // 棱彩微光防重复触发
@@ -4591,14 +4653,14 @@ function dailyScore(won) {
 }
 function atkRateMul() {
   return (S ? S.rateMul : 1) * Math.pow(0.85, lawN("speedlaw")) * Math.pow(0.92, lawN("flexclock")) *
-    (S && S.swift > 0 && player.moving ? 1 + 0.07 * S.swift : 1) *
+    (S && S.swift > 0 && player.moving ? 1 + 0.08 * S.swift : 1) *
     (S && S.blood > 0 ? 1 + bloodStacks * (0.012 + 0.003 * S.blood) : 1) *
     Math.pow(1.25, lawN("996")) * Math.pow(1.10, lawN("remote")) * (hasCurio("coffee") ? 1.15 : 1) *
     (clauseOn("paidslack") ? 1.12 : 1) * (clauseOn("quietzone") ? 1.08 : 1) * /* 隐藏条款 */
     (hasCurio("mechkb") ? 1.10 : 1) * Math.pow(1.15, lawN("layoff")) * /* 机械键盘/裁员增效攻速 */
     (roleId === "veteran" ? 0.92 : 1) * /* 老油条攻速 -8% */
     (roleId === "grinder" ? 1 + 0.015 * grindStacks : 1) *
-    (S && S.swiftStep > 0 && player.moving ? 1 + 0.14 * S.swiftStep : 1) * /* 疾风步：移动中攻速 */
+    (S && S.swiftStep > 0 && player.moving ? 1 + 0.10 * S.swiftStep : 1) * /* 疾风步：移动中攻速 */
     (1 + tempBuffs.rate) * /* 商店临时增益 */
     (1 + linkState().rate); /* v27 低电量暴走攻速 */
 }
@@ -4655,7 +4717,7 @@ function priceMul() {
   return Math.pow(1.2, lawN("overtime")) * Math.pow(1.15, lawN("weekly")) *
     Math.pow(1.15, lawN("betgold")) * /* 《绩效对赌》商店 +15% */
     (1 + 0.16 * Math.max(0, room - 2) + (endless ? 0.17 * endlessLevel() : 0)) *
-    (1 + Math.min(3.4, gold / 650)) * /* v31 持金压力加重：9000 金币时价格约 ×4.4，逼花/熔 */
+    (1 + Math.min(0.8, gold / 1400)) * /* v40 持金只轻微涨价，锁定攒钱买大件是正经策略 */
     (hasCurio("badge") ? 0.85 : 1) * (hasCurio("redseal") ? 1.25 : 1) * (S ? S.priceMul : 1) *
     (roleId === "veteran" ? 0.9 : 1); /* 老油条商店价格 -10% */
 }
@@ -4689,8 +4751,8 @@ function playerSpeedMul() {
     (1 + linkState().move); /* v27 联动移速：低电量/残血加速，透支减速 */
 }
 function healPlayer(amount) { player.hp = Math.min(player.maxhp, player.hp + amount * healMul()); }
-function rerollCost() { return koiFree ? 0 : Math.round((8 + 9 * shop.reroll) * priceMul() * (hasCurio("cube") ? 2 : 1)); }
-function healCost() { return Math.round((14 + 14 * shop.heal) * priceMul()); }
+function rerollCost() { return koiFree ? 0 : Math.round((6 + 7 * shop.reroll + 3 * shop.reroll * shop.reroll) * priceMul() * (hasCurio("cube") ? 2 : 1)); } /* v40 刷新递增价，进店重置 */
+function healCost() { return Math.round((18 + 18 * shop.heal) * priceMul()); } /* v40 每店最多回血2次 */
 function extraCost() { return Math.round((36 + 42 * shop.extra) * priceMul()); }
 function cardCost() { return Math.round((30 + 18 * shop.cardBuy) * priceMul()); }
 /* v37 商店消耗品：金币只买消耗/治疗/刷新/临时增益/换武器，永久构筑靠升级 */
@@ -4707,8 +4769,8 @@ var CONSUMABLES = [
     desc: "清弹 +1（上限 2 发）。弹幕绝境一键清屏，后期金币最值钱的去处。" },
   { id: "c_heal", kind: "consumable", name: "自热火锅", icon: "锅", price: 30, meme: false, max: 99,
     desc: "立刻回血 50。商店治疗不占升级选择。" },
-  { id: "c_xp", kind: "consumable", name: "经验书", icon: "书", price: 44, meme: false, max: 99,
-    desc: "经验 +30。差一点升级就买一本，升级三选一照样给机制。" },
+  { id: "c_xp", kind: "consumable", name: "经验书", icon: "书", price: 52, meme: false, max: 99,
+    desc: "经验 +18。差一点升级就买一本，升级三选一照样给机制。" },
   { id: "c_energy", kind: "consumable", name: "能量饮料", icon: "能", price: 24, meme: false, max: 99,
     desc: "精力立刻回满，护盾 +10。开波前灌一瓶，满格增伤开局。" }
 ];
@@ -4721,19 +4783,69 @@ function applyConsumable(u) {
     case "c_shield": shield = Math.min(shieldMax() + 35, shield + 35); break;
     case "c_blank": blanks = Math.min(2, blanks + 1); updateDodgeBtn(true); break;
     case "c_heal": healPlayer(50); break;
-    case "c_xp": gainXp(30); break;
+    case "c_xp": gainXp(18); break;
     case "c_energy": energy = weaponStats().manaMax; shield = Math.min(shieldMax(), shield + 10); break;
   }
   floater(player.x, player.y - 48, "消耗品·" + u.name + "！", "#ffd166", 17);
   renderBuild(); lastHud = ""; updateHUD();
 }
-function weaponSwapCost() { return Math.round((55 + 20 * (shop.weaponSwap || 0)) * priceMul()); }
-function cardPriceFor(u) { /* 以撒质量分级：传奇低概率、高价 */
-  if (u.kind === "consumable") return Math.round(u.price * priceMul());
+function weaponSwapCost() { return Math.round((70 + 35 * (shop.weaponSwap || 0)) * priceMul()); }
+function cardPriceFor(u) { /* v40 Brotato 式定价：稀有度定价 × 波次通胀，入店冻价 */
+  if (u.kind === "consumable") return Math.round(u.price * 0.8 * priceMul());
   var r = rarityOf(u);
-  return Math.round(cardCost() * (r === "prismatic" ? 2.2 : r === "gold" ? 1.35 : 0.8));
+  var base = u.kind === "module"
+    ? (r === "prismatic" ? 105 : r === "gold" ? 64 : 42)
+    : (r === "prismatic" ? 98 : r === "gold" ? 58 : 36); /* v40 首店买得起一件+消耗，后期靠通胀收紧 */
+  if (u.kind === "quest" || u.kind === "cost") base += 8;
+  return Math.round(base * priceMul());
 }
-function subCost() { return Math.round(95 * priceMul()); } /* 副武器：一把定终身，价格随法则/身份浮动 */
+function shopItemOf(u) { return shopStock.filter(function (it) { return it.u === u; })[0] || null; }
+/* v40 商店四件保底：模块/强化/消耗混合，前两店保底模块+强化，绝不空店 */
+function rollShopStock(keepLocked) {
+  var avail = allCards().filter(function (u) {
+    return (u.kind === "module" ? !buildCounts[u.id] : (buildCounts[u.id] || 0) < u.max) &&
+      u.trans && form && u.trans[form.id];
+  });
+  var modules = avail.filter(function (u) { return u.kind === "module"; });
+  var upgrades = avail.filter(function (u) { return u.kind !== "module"; });
+  var used = {}, stock = [];
+  function take(pool) {
+    var cand = pool.filter(function (u) { return !used[u.id]; });
+    if (!cand.length) return null;
+    var u = weightedPick(cand); used[u.id] = 1; return u;
+  }
+  function takeConsumable() {
+    var cand = CONSUMABLES.filter(function (u) { return !used[u.id]; });
+    var u = cand.length ? cand[irand(0, cand.length - 1)] : CONSUMABLES[0];
+    used[u.id] = 1; return u;
+  }
+  if (keepLocked && lockedShopItem) {
+    var lu = cardById(lockedShopItem.id) ||
+      CONSUMABLES.filter(function (x) { return x.id === lockedShopItem.id; })[0];
+    if (lu && (lu.kind === "consumable" || (lu.kind === "module" ? !buildCounts[lu.id] : (buildCounts[lu.id] || 0) < lu.max))) {
+      stock.push({ u: lu, price: lockedShopItem.price, sold: false, locked: true });
+      used[lu.id] = 1;
+    } else lockedShopItem = null;
+  }
+  var plan = room <= 2 ? ["module", "upgrade", "consumable", "upgrade"]
+    : ["flexmod", "upgrade", "consumable", "flex"];
+  plan.forEach(function (slot) {
+    if (stock.length >= 4) return;
+    var u = null;
+    if (slot === "module") u = take(modules) || take(upgrades);
+    else if (slot === "upgrade") u = take(upgrades) || take(modules);
+    else if (slot === "consumable") u = takeConsumable();
+    else if (slot === "flexmod") u = Math.random() < 0.65 ? (take(modules) || take(upgrades)) : (take(upgrades) || take(modules));
+    else u = Math.random() < 0.45 ? takeConsumable() : (take(upgrades) || take(modules));
+    if (!u) u = takeConsumable();
+    stock.push({ u: u, price: cardPriceFor(u), sold: false, locked: false });
+  });
+  while (stock.length < 4) { var cu = takeConsumable(); stock.push({ u: cu, price: cardPriceFor(cu), sold: false, locked: false }); }
+  shopStock = stock.slice(0, 4);
+  currentPicks = shopStock.map(function (it) { return it.u; });
+  return shopStock;
+}
+function subCost() { return Math.round(115 * priceMul()); } /* 副武器：一把定终身，价格随法则/身份浮动 */
 /* 修订/废除法则：价格随本局操作次数递增，修订半价但结果随机 */
 function repealCost() { return Math.round((18 + 14 * lawOps) * priceMul()); }
 function amendCost() { return Math.ceil(repealCost() / 2); }
@@ -4759,6 +4871,7 @@ var keys = {}, joyVec = { x: 0, y: 0 };
 /* v36 闪避翻滚 + 清弹：学挺进地牢——翻滚无敌帧穿越弹幕，空弹清屏兜底但次数稀缺 */
 var dodgeCd = 0, dodgeT = 0, dodgeDx = 1, dodgeDy = 0, blanks = 1, lastDodgeUi = "";
 var bossZones = []; /* v36 Boss 需求堆危险区：公文包砸完留下的持续伤害区 */
+var bossLog40 = []; /* v40 Boss 技能触发日志（探针/调试核查真触发） */
 var bossLock = null; /* v37 需求锁定区：甲方划的工位圈，出圈持续扣血，强行控制走位 */
 var hitCounter37 = 0; /* 连打计数 */
 var disabledMod = null; /* v37 甲方改规则：临时禁用一个攻击链模块 {slot,id,t}，提前预警 */
@@ -4861,10 +4974,10 @@ function freshStats() {
     goldMul: 1, priceMul: 1, hurtMul: 1, nightDone: false, chair: 0, decoy: 0 };
 }
 function artisanForge() {
-  if (simMode || !S || S.artisan <= 0 || S.artisanBonus >= 0.30) return;
-  S.artisanBonus = Math.min(0.30, S.artisanBonus + 0.015);
-  S.dmgMul *= 1.015;
-  sourceLabel(player.x, player.y - 58, "匠心打磨 · 伤害 +1.5%", "#e0aa4e", "artisan", 13);
+  if (simMode || !S || S.artisan <= 0 || S.artisanBonus >= 0.18) return;
+  S.artisanBonus = Math.min(0.18, S.artisanBonus + 0.01);
+  S.dmgMul *= 1.01;
+  sourceLabel(player.x, player.y - 58, "匠心打磨 · 伤害 +1%", "#e0aa4e", "artisan", 13);
 }
 function applyUpgrade(u) {
   if (u.kind === "module") {
@@ -4895,11 +5008,11 @@ function applyUpgrade(u) {
     case "explosion": S.explosion++; break;
     case "bounce": S.bounce++; break;
     case "pierce": S.pierce++; if (form.id === "orbit") S.dmgMul *= 1.15; break;
-    case "homing": S.homing++; break;
+    case "homing": S.homing++; S.dmgMul *= 1.04; break;
     case "haste": S.comboHit = (S.comboHit || 0) + 1; break;
-    case "flyspeed": S.fly++; S.flyMul *= 1.22; S.stunHit = (S.stunHit || 0) + 1; break;
-    case "crit": S.crit += 0.10; S.weakCrit = (S.weakCrit || 0) + 1; break;
-    case "lifesteal": S.lifesteal += 0.03; S.overShield = (S.overShield || 0) + 1; break;
+    case "flyspeed": S.fly++; S.flyMul *= 1.16; S.stunHit = (S.stunHit || 0) + 1; break;
+    case "crit": S.crit += 0.08; S.weakCrit = (S.weakCrit || 0) + 1; break;
+    case "lifesteal": S.lifesteal += 0.015; S.overShield = (S.overShield || 0) + 1; break;
     case "loading": S.loading++; break;
     case "danmaku": S.danmaku++; break;
     case "banana": S.banana++; break;
@@ -4907,15 +5020,15 @@ function applyUpgrade(u) {
     case "hotpot": S.hotpot++; break;
     case "keyboard": S.keyboard++; break;
     case "split": S.split++; break;
-    case "guide": S.guide++; break;
+    case "guide": S.guide++; S.dmgMul *= 1.06; break;
     case "crit2": S.crit += 0.08; S.critChain = (S.critChain || 0) + 1; break;
     case "killheal": S.killheal++; break;
     case "movespeed": S.swiftStep = (S.swiftStep || 0) + 1; S.moveMul *= 1.06; break;
-    case "bigsize": S.sizeMul *= 1.25; S.heavyHead = (S.heavyHead || 0) + 1; break;
+    case "bigsize": S.sizeMul *= 1.18; S.heavyHead = (S.heavyHead || 0) + 1; break;
     case "elemfire": S.elemFire++; break;
     case "elemice": S.elemIce++; break;
     case "elemvolt": S.elemVolt++; break;
-    case "koi": S.koi++; break;
+    case "koi": S.koi++; S.goldMul *= 1.08; break;
     case "catpaw": S.catpaw++; break;
     /* 任务强化：先登记进度，完成才给奖励 */
     case "qworker": case "qfinance": case "qgym": case "qnight":
@@ -4924,18 +5037,18 @@ function applyUpgrade(u) {
       break;
     /* 代价型：好处和负面一起生效 */
     case "glass":
-      S.dmgMul *= 1.6;
+      S.dmgMul *= 1.42;
       player.maxhp = Math.max(40, player.maxhp - 30);
       player.hp = Math.max(1, Math.min(player.hp, player.maxhp));
-      floater(player.x, player.y - 46, "玻璃大炮：伤害+60% 生命上限-30", "#ff9ec4", 15);
+      floater(player.x, player.y - 46, "玻璃大炮：伤害+42% 生命上限-30", "#ff9ec4", 15);
       break;
     case "adrenaline":
-      S.rateMul *= 1.4; S.hurtMul *= 1.25;
-      floater(player.x, player.y - 46, "肾上腺素：攻速+40% 受伤+25%", "#ff9ec4", 15);
+      S.rateMul *= 1.28; S.hurtMul *= 1.25;
+      floater(player.x, player.y - 46, "肾上腺素：攻速+28% 受伤+25%", "#ff9ec4", 15);
       break;
     case "greed":
-      S.goldMul *= 1.8; S.priceMul *= 1.3;
-      floater(player.x, player.y - 46, "贪婪：金币+80% 商店+30%", "#ff9ec4", 15);
+      S.goldMul *= 1.5; S.priceMul *= 1.3;
+      floater(player.x, player.y - 46, "贪婪：金币+50% 商店+30%", "#ff9ec4", 15);
       break;
     case "giant":
       S.dmgMul *= 1.35; S.sizeMul *= 1.3; S.moveMul *= 0.85; player.r = 21;
@@ -4962,14 +5075,14 @@ function applyUpgrade(u) {
     case "dualhp": S.dualhp++; floater(player.x, player.y - 46, "双面人生：满血炮台，残血疯狗", "#a8d88a", 15); break;
     case "streakcharge": S.streakcharge++; floater(player.x, player.y - 46, "连杀充电：杀怪回精力", "#7ee8d8", 15); break;
     case "caffeine": S.caffeine++; S.regenMul *= 1.30; S.killEnergy += 2.5; floater(player.x, player.y - 46, "续命咖啡：精力回充+30%，击杀回气", "#c98a4a", 15); break;
-    case "overclock": S.rateMul *= 1.45; S.dmgMul *= 1.15; S.costMul *= 1.35; floater(player.x, player.y - 46, "超频散热：攻速伤害大涨，精力消耗+35%", "#ff9ec4", 15); break;
+    case "overclock": S.rateMul *= 1.3; S.dmgMul *= 1.1; S.costMul *= 1.35; floater(player.x, player.y - 46, "超频散热：攻速伤害大涨，精力消耗+35%", "#ff9ec4", 15); break;
     case "bloodpact":
-      S.dmgMul *= 1.5; S.lifesteal += 0.03; S.hurtMul *= 1.15;
+      S.dmgMul *= 1.35; S.lifesteal += 0.02; S.hurtMul *= 1.15;
       player.maxhp = Math.max(40, player.maxhp - 25);
       player.hp = Math.max(1, Math.min(player.hp, player.maxhp));
-      floater(player.x, player.y - 46, "血契：伤害+50%吸血+3%，生命上限-25", "#ff9ec4", 15);
+      floater(player.x, player.y - 46, "血契：伤害+35%吸血+2%，生命上限-25", "#ff9ec4", 15);
       break;
-    case "gambler": S.gambler++; S.crit += 0.25; floater(player.x, player.y - 46, "赌徒骰子：暴击大涨，非暴击刮痧", "#ffd166", 15); break;
+    case "gambler": S.gambler++; S.crit += 0.18; floater(player.x, player.y - 46, "赌徒骰子：暴击大涨，非暴击刮痧", "#ffd166", 15); break;
     case "chairrush": S.chair++; floater(player.x, player.y - 46, "办公椅冲撞：闪避撞人贴绽回气", "#e0aa4e", 15); break;
     case "decoy": S.decoy++; decoyReady = true; decoyCd = 0;
       floater(player.x, player.y - 46, "替身工牌就绪：替你吃一次伤害", "#a8dcea", 15); break;
@@ -5976,8 +6089,8 @@ function detailFor(key) {
         "击杀叠层，每层攻速 +1.5%；3 秒没击杀开始掉层；每累计击杀 12 只回 4 血。"],
       backwater: ["背水一战", "生效中（血量低于 35%）",
         "残血时伤害 +" + Math.round(35 * (S ? S.backwater : 1)) + "%；血回上来就失效。代价是生命上限 -10/层。"],
-      artisan: ["匠心打磨", "当前 +" + Math.round((S ? S.artisanBonus : 0) * 100) + "%（上限 +30%）",
-        "每次获得强化永久伤害 +1.5%，商店价格 -12%。构筑越完整，匠心越滚烫。"],
+      artisan: ["匠心打磨", "当前 +" + Math.round((S ? S.artisanBonus : 0) * 100) + "%（上限 +18%）",
+        "每次获得强化永久伤害 +1%，商店价格 -12%。构筑越完整，匠心越滚烫。"],
       grind: ["卷王叠层", "当前 " + grindStacks + "/20",
         "击杀叠攻速，每层 +1.5%（上限 +30%）；停手会慢慢掉层。"],
       link: ["资源联动（实时）", linkText(),
@@ -6421,10 +6534,10 @@ $("layoutopacity").addEventListener("input", function (ev) {
   applyLayout(); saveLayout();
 });
 
-/* v37 开始界面只选难度/身份/模式，武器局内获得 */
+/* v40 开始界面选难度/身份/模式/武器，开局即正式武器 */
 $("setupstartbtn").addEventListener("click", function () {
   if (state !== "menu" || inputLocked()) return;
-  startRun(staplerForm());
+  startRun(FORMS[menuWeaponId] || FORMS.ranged);
 });
 
 /* 难度选择：摸鱼 / 正常 / 地狱，开局前选，整局生效 */
@@ -6489,11 +6602,12 @@ function startRun(f, seedOverride) {
   if (layoutEditing) return; /* 布局编辑中不许误点形态开局 */
   clearSave(); /* 新开局覆盖旧档，随后立法自动存新档 */
   form = f; S = freshStats(); buildCounts = {};
-  weaponPicked = !!(f && f.name !== "基础订书机");
+  weaponPicked = true; /* v40 开局已选正式武器 */
   tempBuffs = { rate: 0, crit: 0, move: 0 };
   runMods = freshRunMods(); runStats = freshRunStats(); lastEventRoom = -1;
   mechZones = []; decoyReady = false; decoyCd = 0; chairHitSet = {};
-  shop = { reroll: 0, heal: 0, extra: 0, cardBuy: 0, weaponSwap: 0 };
+  shop = { reroll: 0, heal: 0, extra: 0, cardBuy: 0, weaponSwap: 0, weaponSwapVisit: 0, buys: 0 };
+  shopStock = []; lockedShopItem = null;
   laws = []; curios = []; curioPending = false; pendingDoor = false; currentDoor = false;
   bossRewardPending = false; bossRewardText = ""; curioNext = null;
   killTimes = []; lastStreakTier = 0;
@@ -6827,7 +6941,7 @@ function aliveCap() {
   var L = endlessLevel();
   var base = theme.id === "boss" ? 14 + Math.min(16, L * 1.2)
     : endless ? Math.min(68, 36 + L * 2.1)
-    : Math.min(46, 19 + room * 5.5);
+    : Math.min(48, 22 + room * 5);
   return Math.min(76, Math.round(base * spawnMulNow()));
 }
 /* 每波节奏曲线：开场稀疏热身 -> 中段峰值 -> 尾段事件/精英 -> 喘息清场。
@@ -6841,7 +6955,7 @@ function spawnInterval() {
   /* v31 修根源 bug：旧版 room>=5 一律用 Boss 波间隔 3.8s，无尽非 Boss 波也中招→场上没怪。
      改按 5 波一轮的位置取基础间隔，无尽再指数缩短（19波峰值约 0.16s 一批） */
   var cyc = ((room - 1) % 5) + 1;
-  var base = theme.id === "boss" ? 2.0 : [1.35, 1.05, 0.88, 0.72, 0.72][cyc - 1];
+  var base = theme.id === "boss" ? 2.0 : [1.2, 0.95, 0.8, 0.66, 0.66][cyc - 1]; /* v40 刷怪加密，武器开局到位压力跟上 */
   if (theme.id === "elite") base *= 1.1;
   if (theme.id === "ice") base *= 1.06;
   if (endless) base *= Math.max(0.26, Math.pow(0.905, endlessLevel()));
@@ -7289,7 +7403,7 @@ var ENEMY_TYPES = {
   /* v38 职场规则拟人：行为改变打法，不是换皮数值 */
   clockin: { name: "考勤机", hp: 128, speed: 48, r: 20, dmg: 6, gold: [8, 13], quips: ["打卡了！", "迟到扣钱", "全勤奖没了"] },
   senior:  { name: "甩锅前辈", hp: 98, speed: 94, r: 16, dmg: 9, gold: [8, 12], quips: ["这锅你背", "我当时就说了", "年轻人多担待"] },
-  boss:    { name: "甲方爸爸", hp: 1680, speed: 102, r: 40, dmg: 24, gold: [30, 40], quips: BOSS_LINES }
+  boss:    { name: "甲方爸爸", hp: 1680, speed: 106, r: 40, dmg: 28, gold: [30, 40], quips: BOSS_LINES }
 };
 /* 怪物行为惩罚图鉴：每种怪在惩罚你哪种打法，暂停页可查（考题不是客制，毕业构筑照样碾过去） */
 var ENEMY_BEHAVIOR = [
@@ -7352,16 +7466,17 @@ function spawnEnemy(type, posOverride, forceElite) {
     ? { hp: 1.15, speed: 1, dmg: 1, gold: 1.4, size: 1.05, shootCd: 0.95 }
     : (THEME_ENEMY[theme.id] || THEME_ENEMY.entrance);
   var progress = clamp(waveElapsed / Math.max(1, waveDuration()), 0, 1);
-  var hpMul = (type !== "boss" && !elite ? Math.pow(1.18, lawN("elimination")) : 1) * (1 + 0.16 * (Math.min(room, 5) - 1)) * Math.pow(1.08, lawN("stock")) * (type === "boss" ? 1 : mod.hp) * (type === "boss" ? 1 : 1 + 0.22 * progress) * Math.pow(1.15, lawN("flex")) * Math.pow(1.10, lawN("union")) * diffCfg().hp * Math.pow(0.8, lawN("team")) * pactCfg().hp; /* 试炼契约怪血 */
+  var hpMul = (type !== "boss" && !elite ? Math.pow(1.18, lawN("elimination")) : 1) * (1 + 0.22 * (Math.min(room, 5) - 1)) * Math.pow(1.08, lawN("stock")) * (type === "boss" ? 1 : mod.hp) * (type === "boss" ? 1 : 1 + 0.30 * progress) * Math.pow(1.15, lawN("flex")) * Math.pow(1.10, lawN("union")) * diffCfg().hp * Math.pow(0.8, lawN("team")) * pactCfg().hp; /* 试炼契约怪血 */
   if (endless && type !== "boss") hpMul *= Math.pow(1.215, endlessLevel()); /* v31 无尽小怪血指数涨，构筑成长跟得上才活 */
   if (type === "boss") {
     /* v33 Boss 血量按玩家当前预估 DPS 定：目标存活约 50 秒（40-60 区间），
        压迫感来自招式节奏不是堆血；无尽轮次略涨，难度倍率照常生效 */
     var bossRound31 = Math.max(1, Math.round(room / 5));
     var estDps31 = 120;
-    try { estDps31 = Math.max(90, dpsBreakdown(S).total); } catch (e31) {}
-    /* v37 血量按预估 DPS 定 35 秒纯输出（护甲递减后有效约 44 秒）：躲招/清护卫后实际 65-90 秒 */
-    var targetHp31 = estDps31 * (endless ? 35 + Math.min(12, bossRound31 * 3) : 35) * diffCfg().hp;
+    try { var bd40 = dpsBreakdown(S); estDps31 = Math.max(75, bd40.core + bd40.aux * 0.35); } catch (e31) {}
+    /* v40 血量=单体持续DPS×目标75秒×0.7有效输出窗口≈DPS×52；旧版×35且总DPS高估，
+       甲方没放完招就倒。站桩吃满弹幕必死，认真走位 60-90 秒 */
+    var targetHp31 = Math.max(2600, estDps31 * (endless ? 52 + Math.min(14, bossRound31 * 3) : 52)) * diffCfg().hp;
     hpMul = Math.max(Math.pow(1.55, Math.max(0, bossRound31 - 1)), targetHp31 / t.hp);
   }
   var p = posOverride || (type === "boss" ? { x: clamp(player.x + 640, 120, WORLD_W - 120), y: WORLD_H * 0.5 } : spawnPos());
@@ -7423,12 +7538,14 @@ function spawnEnemy(type, posOverride, forceElite) {
     e.name = (endless && bRound > 1 ? "强化版" : "") + e.bossName31;
     var bn0 = document.querySelector("#bossbar .bname");
     if (bn0) bn0.textContent = e.name + (endless ? " · 无尽第 " + endlessLevel() + " 波" : "");
+    e.moveQueue = ["aimed", "fan", "case", "summon", "smash", "lockzone", "ring", "dash", "lane"];
+    bossLog40.length = 0; bossLog40.push({ t: 0, move: "intro", phase: 1 });
     e.speech = e.bossVariant === "director" ? "方案重做！今晚汇报！" : e.bossVariant === "chairman" ? "这点业绩，也配下班？" : "需求来了！都给我改！";
     e.speechT = 2.3;
     particles.push({ ring: true, x: p.x, y: p.y, r: 14, maxR: 250, t: 0, life: 0.62, color: "#8e3324", vx: 0, vy: 0 });
     particles.push({ ring: true, x: p.x, y: p.y, r: 8, maxR: 165, t: 0, life: 0.5, color: "#2b1e12", vx: 0, vy: 0 });
     burst(p.x, p.y + 30, "#2b1e12", 34, 330);
-    banner(e.bossName31 + "登场！", "点名弹逼你动、环形弹封走位，站桩必死——翻滚穿越弹幕，清弹留绝境，文件柜能挡弹" + (e.bossVariant === "director" ? "；总监召唤和引用都更勤" : e.bossVariant === "chairman" ? "；董事长弹幕更密、砸得更疼" : ""));
+    banner(e.bossName31 + "登场！", "点名/砸包/砸柜/需求锁定/精英护卫全招齐上，站桩必死——翻滚穿越弹幕，清弹留绝境，文件柜能挡弹但会被砸" + (e.bossVariant === "director" ? "；总监召唤和引用都更勤" : e.bossVariant === "chairman" ? "；董事长弹幕更密、砸得更疼" : ""));
     feedback("large", p.x, p.y, "#ff7a59", { parts: 0 }); /* Boss 登场 large */
     /* v37 登场演出：压暗黑边+大字台词+震屏，Boss 出招前先给足压迫感 */
     var bi = $("bossintro");
@@ -7623,7 +7740,7 @@ function damageEnemy(e, dmg, opts) {
     hitSfx(crit, false);
   }
   if (S && S.lifesteal > 0 && !opts.noLeech) {
-    var leech37 = total * S.lifesteal * (S.nightDone ? 2 : 1) * healMul();
+    var leech37 = Math.min(2.5, total * S.lifesteal * (S.nightDone ? 2 : 1) * healMul()); /* v40 单次吸血封顶 */
     var hpBefore37 = player.hp;
     player.hp = Math.min(player.maxhp, player.hp + leech37);
     if (S.overShield > 0) { /* 溢血护盾：满血溢出转护盾 */
@@ -7773,12 +7890,17 @@ function bomberExplode(e, hurtPlayerToo) {
   });
   if (hurtPlayerToo && dist2(e.x, e.y, player.x, player.y) < 118 * 118) hurtPlayer(16, e.x, e.y, "自爆怪的爆炸");
 }
-/* v37 经验曲线调慢：首升约 5 只怪，一局（5 波）约升 8-11 级，升级是构筑节点不是刷屏 */
-function xpNeed(lv) { return Math.round(10 + (lv - 1) * 8 + Math.pow(Math.max(0, lv - 1), 1.6) * 2.4); }
+/* v40 经验三段线性（学吸血鬼幸存者断点）：前段快尝甜头、中段稳、后段陡。
+   目标每波升 1-2 级、打甲方前约 7 次升级选择，升级是构筑节点不是连送buff */
+function xpNeed(lv) {
+  if (lv <= 2) return 20 + 10 * (lv - 1);          /* 20 / 30 */
+  if (lv <= 5) return 42 + 15 * (lv - 3);          /* 42 / 57 / 72 */
+  return 92 + 28 * (lv - 6) + 5 * (lv - 6) * (lv - 6); /* 92 / 125 / 168... */
+}
 function xpForEnemy(e) {
   if (e.type === "boss") return 30 + Math.max(0, Math.round(room / 5) - 1) * 15;
-  var base = { mini: 1, chaser: 2, shooter: 3, tank: 6, treasure: 8, thief: 4 }[e.type] || 3;
-  return Math.round(base * (e.elite ? 5 : 1) * (1 + Math.max(0, room - 1) * 0.12));
+  var base = { mini: 1, chaser: 2, shooter: 3, tank: 5, treasure: 6, thief: 3 }[e.type] || 3;
+  return Math.round(base * (e.elite ? 3 : 1) * (1 + Math.max(0, room - 1) * 0.08));
 }
 function gainXp(n) {
   if (training.active || n <= 0) return;
@@ -7823,13 +7945,13 @@ function afterLevelPick() {
   if (back === "shop") {
     upgradeMode = "shop";
     $("shopbar").style.display = ""; $("upgrade").classList.remove("no-shop");
-    $("uptitle").textContent = "商店地牢";
+    $("uptitle").textContent = theme && theme.id === "shop" ? "商店地牢" : "第 " + room + " 波后 · 商店";
     $("leavewrap").style.display = "block";
     $("leavebtn").textContent = "离开商店，继续前进";
     renderPicks(); renderShop(); showOverlay("upgrade");
   } else if (back === "waveend") {
-    if (curioPending && curioPool().length) openCurio();
-    else proceedNext();
+    if (curioPending && curioPool().length) { curioNext = openShopRoom; openCurio(); }
+    else openShopRoom();
   } else {
     state = "playing";
     resetInputState();
@@ -8252,14 +8374,14 @@ function fireAttackNow(baseAngle, chargeFrac, comboStep) {
   for (var d = 0; d < S.danmaku; d++) {
     fireProjectile(baseAngle + rand(-0.16, 0.16), {
       kind: "text", text: DANMAKU_WORDS[irand(0, DANMAKU_WORDS.length - 1)],
-      dmg: 6, speed: 620, life: 1.05, r: 15, bounce: 0, pierce: 0, homing: Math.max(S.homing, 1), no404: true
+      dmg: 6 * S.dmgMul, speed: 620, life: 1.05, r: 15, bounce: 0, pierce: 0, homing: Math.max(S.homing, 1), no404: true
     });
   }
   /* 梗：键盘侠 */
   for (var k = 0; k < S.keyboard * 2; k++) {
     fireProjectile(baseAngle + rand(-0.42, 0.42), {
       kind: "text", text: KEYBOARD_WORDS[irand(0, KEYBOARD_WORDS.length - 1)],
-      dmg: 5, speed: 680, life: 0.8, r: 12, bounce: 0, pierce: 0, homing: 0, no404: true
+      dmg: 5 * S.dmgMul, speed: 680, life: 0.8, r: 12, bounce: 0, pierce: 0, homing: 0, no404: true
     });
   }
 }
@@ -9631,7 +9753,7 @@ function update(dt) {
     if (energy + gain > wsNow.manaMax) {
       /* v27 溢出转化：满了不再浪费，溢出变护盾 */
       var excess = energy + gain - wsNow.manaMax;
-      var rate = (0.35 + 0.30 * (S ? S.overflow : 0)) * Math.pow(2, lawN("tiaoxiu")) *
+      var rate = (0.08 + 0.18 * (S ? S.overflow : 0)) /* v40 溢出转盾大幅下调，站桩不能靠盾硬扛 */ * Math.pow(2, lawN("tiaoxiu")) *
         (hasCurio("powerbank") ? 1.5 : 1);
       if (shield < shieldMax()) shield = Math.min(shieldMax(), shield + excess * rate);
       energy = wsNow.manaMax;
@@ -9761,13 +9883,13 @@ function update(dt) {
     var catCrit = Math.random() < critChanceNow();
     floater(ct.x, ct.y - ct.r - 16, catCrit ? "猫爪暴击！" : claw.src === "kill" && claw.n === 0 ? "猫猫拳追击！" : claw.n === 0 ? "猫猫拳！" : "喵！", "#ff9ec4", catCrit ? 19 : claw.n === 0 ? 17 : 13);
     beep(1150 + claw.n * 160, 0.07, "sine", 0.04, 300);
-    damageEnemy(ct, 10 + 7 * S.catpaw, { crit: catCrit, color: "#ff9ec4", particle: "#ff9ec4",
+    damageEnemy(ct, (10 + 7 * S.catpaw) * S.dmgMul, { crit: catCrit, color: "#ff9ec4", particle: "#ff9ec4",
       kx: Math.cos(angTo(player.x, player.y, ct.x, ct.y)) * 180, ky: Math.sin(angTo(player.x, player.y, ct.x, ct.y)) * 180 });
     if (catCrit) { /* 猫爪暴击触发冲击波 */
       particles.push({ ring: true, x: ct.x, y: ct.y, r: 8, maxR: 118, t: 0, life: 0.3, color: "#ff9ec4", vx: 0, vy: 0 });
       enemies.slice().forEach(function (o) {
         if (o !== ct && o.hp > 0 && dist2(ct.x, ct.y, o.x, o.y) < (118 + o.r) * (118 + o.r)) {
-          damageEnemy(o, 12 + 6 * S.catpaw, { color: "#ff9ec4", particle: "#ff9ec4", quiet: true, showNum: true });
+          damageEnemy(o, (12 + 6 * S.catpaw) * S.dmgMul, { color: "#ff9ec4", particle: "#ff9ec4", quiet: true, showNum: true });
         }
       });
     }
@@ -10875,7 +10997,7 @@ function bossFireAimed(e, phase) {
   }
   var a = Math.atan2(ty - e.y, tx - e.x);
   eprojectiles.push({ x: e.x, y: e.y - 10, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-    r: 8, dmg: phase === 1 ? 13 : phase === 2 ? 14 : 15, life: 2.6,
+    r: 8, dmg: phase === 1 ? 16 : phase === 2 ? 18 : 20, life: 2.6,
     source: "甲方爸爸的点名弹", text: "改" });
   burst(e.x + Math.cos(a) * 44, e.y - 10 + Math.sin(a) * 44, "#ffb37a", 4, 160);
   beep(520, 0.07, "square", 0.032, -160);
@@ -10911,6 +11033,9 @@ function updateBoss(e, dt, a, d, slowMul) {
     strikes = strikes.filter(function (st) { return st.kind !== "case" && st.kind !== "lane" && st.kind !== "smash"; });
     if (blanks < 2) { blanks++; updateDodgeBtn(true);
       floater(player.x, player.y - 52, "清弹 +1（共 " + blanks + " 发）", "#ffd166", 16); }
+    e.moveQueue = (attackChain.hit || attackChain.cont || attackChain.trig || attackChain.formMod)
+      ? ["banmod", "lockzone", "smash", "papers"] : ["lockzone", "smash", "summon", "papers"];
+    bossLog40.push({ t: Math.round(playTime), move: "phase" + phase, phase: phase });
     if (phase === 3) {
       e.speech = "今晚必须上线！！"; e.speechT = 2.4;
       feedback("large", e.x, e.y, "#a83a26", { parts: 0 });
@@ -10969,12 +11094,12 @@ function updateBoss(e, dt, a, d, slowMul) {
       for (var fj = 0; fj < fn2; fj++) {
         var fa2 = dl.angle + (fj - (fn2 - 1) / 2) * 0.15 + 0.075; /* 半步错位：第一波缝里全是第二波弹 */
         eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(fa2) * fs2, vy: Math.sin(fa2) * fs2,
-          r: 9, dmg: 13, life: 2.8, source: "甲方爸爸的扇形弹幕", text: "" });
+          r: 9, dmg: 16, life: 2.8, source: "甲方爸爸的扇形弹幕", text: "" });
       }
       beep(250, 0.16, "square", 0.045, -70);
     } else if (dl.kind === "ring2") {
       /* 第二环缺口错开半步：刚才站着安全的位置现在正对弹道，必须再动一次 */
-      bossFireRing(e, phase, 20, 252 * ebulletMul(), 13, dl.angle + 6.283 / 40, "");
+      bossFireRing(e, phase, 20, 252 * ebulletMul(), 15, dl.angle + 6.283 / 40, "");
     }
   }
   /* 螺旋弹幕执行段：二阶段双臂，三阶段三臂加密 */
@@ -10986,7 +11111,7 @@ function updateBoss(e, dt, a, d, slowMul) {
       var arms = phase >= 3 ? [0, 2.094, 4.189] : [0, Math.PI];
       arms.forEach(function (off) {
         var sa = e.spiralAngle + off;
-        eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(sa) * spSpd, vy: Math.sin(sa) * spSpd, r: 9, dmg: phase >= 3 ? 13 : 12, life: 3.6, source: "甲方爸爸的螺旋弹幕", text: "" });
+        eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(sa) * spSpd, vy: Math.sin(sa) * spSpd, r: 9, dmg: phase >= 3 ? 16 : 15, life: 3.6, source: "甲方爸爸的螺旋弹幕", text: "" });
       });
     }
   }
@@ -11012,7 +11137,7 @@ function updateBoss(e, dt, a, d, slowMul) {
     if (e.bossT <= 0) {
       var maxDash = phase === 1 ? 1 : phase === 2 ? 2 : 3;
       if (phase >= 2) /* 冲刺落点震环：偶数环缺口对你，站着安全、乱跑撞弹，紧接着点名逼动 */
-        bossFireRing(e, phase, phase >= 3 ? 14 : 12, 232 * ebulletMul(), 12, a, "");
+        bossFireRing(e, phase, phase >= 3 ? 14 : 12, 232 * ebulletMul(), 14, a, "");
       if (e.dashChain + 1 < maxDash) {
         e.dashChain++; e.chargeState = 1; e.bossT = phase >= 3 ? 0.42 : 0.48;
         e.chargeVx = Math.cos(a); e.chargeVy = Math.sin(a);
@@ -11041,8 +11166,8 @@ function updateBoss(e, dt, a, d, slowMul) {
     if (w.t > 0) return;
     e.windup = null;
     bossExecute(e, phase, w.kind, w.angle);
-    e.bossT = phase === 1 ? bossRecovery(e, phase, 1.55, 2.0)
-      : phase === 2 ? bossRecovery(e, phase, 1.15, 1.5) : bossRecovery(e, phase, 0.85, 1.15);
+    e.bossT = phase === 1 ? bossRecovery(e, phase, 1.25, 1.65)
+      : phase === 2 ? bossRecovery(e, phase, 1.0, 1.35) : bossRecovery(e, phase, 0.8, 1.05);
     /* 连招：二三阶段主招后常接一招不同层，间隔压到半秒——躲完一招立刻读下一招 */
     if (phase >= 2 && w.kind !== "summon" && Math.random() < (phase >= 3 ? 0.55 : 0.35)) {
       var layers = ["aimed", "ring", "fan", "case"].filter(function (k) { return k !== w.kind; });
@@ -11066,11 +11191,15 @@ function updateBoss(e, dt, a, d, slowMul) {
   e.x += (mvx / mvLen * chaseSpd + e.vx) * dt;
   e.y += (mvy / mvLen * chaseSpd + e.vy) * dt;
   /* 常驻点射层：恢复期也点名，站桩每两秒吃一发——空窗不存在 */
+  e.stillT = player.moving ? 0 : (e.stillT || 0) + dt; /* v40 站桩检测：站定越久点名越密 */
   e.tapT -= dt;
   if (e.tapT <= 0) {
-    if (los && d < 800 && e.bossT > 0.3) {
-      e.aimedLeft += phase >= 3 ? 2 : 1;
-      e.tapT = (phase === 1 ? 2.4 : phase === 2 ? 1.9 : 1.5) * (e.enrageT > 0 ? 0.65 : 1) * rand(0.85, 1.15);
+    if (los && d < 860 && e.bossT > 0.3) {
+      var still40 = e.stillT > 1.0;
+      e.aimedLeft += (phase >= 3 ? 2 : 1) + (still40 ? 2 : 0);
+      if (still40 && Math.random() < 0.5) { e.speech = "站着不动？点名就点你！"; e.speechT = 1.1; }
+      e.tapT = (phase === 1 ? 1.6 : phase === 2 ? 1.4 : 1.15) * (still40 ? 0.62 : 1) *
+        (e.enrageT > 0 ? 0.65 : 1) * rand(0.85, 1.15);
     } else e.tapT = 0.3; /* 没视线先压上来，不隔墙乱射 */
   }
   e.bossT -= dt;
@@ -11079,13 +11208,24 @@ function updateBoss(e, dt, a, d, slowMul) {
   var adds = enemies.filter(function (o) { return o !== e && o.hp > 0; }).length;
   var danger = eprojectiles.length + strikes.length * 6;
   var move = "";
-  if (e.comboNext) { move = e.comboNext; e.comboNext = ""; }
-  else {
+  if (e.moveQueue && e.moveQueue.length) {
+    while (e.moveQueue.length) {
+      var qm = e.moveQueue.shift();
+      if (qm === "smash" && !obstacles.length) continue;
+      if (qm === "lockzone" && bossLock) continue;
+      if (qm === "banmod" && (disabledMod || (e.banCd || 0) > 0 ||
+          !(attackChain.hit || attackChain.cont || attackChain.trig || attackChain.formMod))) continue;
+      if (qm === "summon" && adds >= 5) continue;
+      move = qm; break;
+    }
+  }
+  if (!move && e.comboNext) { move = e.comboNext; e.comboNext = ""; }
+  else if (!move) {
     var table = phase === 1
-      ? [["fan", 3], ["ring", 2.2], ["dash", 2.4], ["aimed", 2.6]]
+      ? [["fan", 2.6], ["ring", 2.0], ["dash", 2.2], ["aimed", 2.4], ["case", 1.7], ["lane", 1.3], ["smash", 1.4], ["lockzone", 1.3], ["summon", 1.1], ["spiral", 0.9]]
       : phase === 2
-      ? [["fan", 2.6], ["ring", 2.0], ["dash", 2.3], ["spiral", 2.0], ["summon", 1.7], ["case", 1.9], ["lane", 1.8], ["aimed", 2.4], ["smash", 1.6], ["lockzone", 1.5], ["banmod", 0.8]]
-      : [["fan", 2.4], ["ring", 2.1], ["dash", 2.5], ["spiral", 2.3], ["summon", 1.5], ["case", 2.1], ["lane", 2.0], ["papers", 1.8], ["aimed", 2.2], ["smash", 1.8], ["lockzone", 1.7], ["banmod", 1.5]];
+      ? [["fan", 2.6], ["ring", 2.0], ["dash", 2.3], ["spiral", 2.0], ["summon", 1.7], ["case", 1.9], ["lane", 1.8], ["aimed", 2.4], ["smash", 1.7], ["lockzone", 1.6], ["banmod", 1.5]]
+      : [["fan", 2.4], ["ring", 2.1], ["dash", 2.5], ["spiral", 2.3], ["summon", 1.5], ["case", 2.1], ["lane", 2.0], ["papers", 1.9], ["aimed", 2.2], ["smash", 1.9], ["lockzone", 1.8], ["banmod", 1.6]];
     var cand = [];
     table.forEach(function (row) {
       var kind = row[0], wt = row[1];
@@ -11118,6 +11258,7 @@ function updateBoss(e, dt, a, d, slowMul) {
   e.lastBossMove = move;
   var lines36 = ["这个需求很简单", "今晚就要", "改回第一版", "需求又改了！"];
   if (move === "dash") {
+    bossLog40.push({ t: Math.round(playTime * 10) / 10, move: "dash", phase: phase });
     e.chargeState = 1; e.dashChain = 0;
     e.chargeVx = Math.cos(a); e.chargeVy = Math.sin(a);
     e.bossT = phase === 1 ? 0.7 : phase === 2 ? 0.58 : 0.5; /* 预警与惩罚成正比 */
@@ -11145,9 +11286,10 @@ function updateBoss(e, dt, a, d, slowMul) {
 }
 /* Boss 招式执行段：预警结束才出招。简单图案叠层，不单图案加密 */
 function bossExecute(e, phase, kind, angle) {
+  bossLog40.push({ t: Math.round(playTime * 10) / 10, move: kind, phase: phase });
   var a = angle;
   if (kind === "aimed") { /* 自击狙连射：逼你持续变向 */
-    e.aimedLeft += phase === 1 ? 3 : phase === 2 ? 4 : 5;
+    e.aimedLeft += phase === 1 ? 4 : phase === 2 ? 5 : 6;
     e.aimedT = 0;
   } else if (kind === "fan") { /* 扇形弹幕 + 延迟半步错位第二波 */
     var fn = phase === 1 ? 7 : phase === 2 ? 9 : 11;
@@ -11155,14 +11297,14 @@ function bossExecute(e, phase, kind, angle) {
     for (var fi = 0; fi < fn; fi++) {
       var fa = a + (fi - (fn - 1) / 2) * 0.15;
       eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(fa) * fSpd, vy: Math.sin(fa) * fSpd,
-        r: 9, dmg: phase >= 3 ? 14 : 13, life: 2.8, source: "甲方爸爸的扇形弹幕", text: "" });
+        r: 9, dmg: phase >= 3 ? 18 : 16, life: 2.8, source: "甲方爸爸的扇形弹幕", text: "" });
     }
     if (phase >= 2) e.delayed.push({ t: 0.5, kind: "fan2", angle: a });
     beep(260, 0.18, "square", 0.05, -70);
   } else if (kind === "ring" || kind === "papers") { /* 偶数环封走位；papers=环+点名+砸包全叠 */
     var rn = (phase === 1 ? 16 : phase === 2 ? 20 : 24) + (e.bossVariant === "chairman" ? 4 : 0);
     var rSpd = (phase === 1 ? 238 : phase === 2 ? 252 : 268) * ebulletMul();
-    bossFireRing(e, phase, rn, rSpd, 13, a, kind === "papers" ? "需求" : "");
+    bossFireRing(e, phase, rn, rSpd, 15, a, kind === "papers" ? "需求" : "");
     if (phase >= 3 && kind === "ring") e.delayed.push({ t: 0.55, kind: "ring2", angle: a });
     if (kind === "papers") {
       e.aimedLeft += 4; e.aimedT = Math.min(e.aimedT, 0.25); /* 环封走位的同时点名逼动 */
@@ -11180,7 +11322,9 @@ function bossExecute(e, phase, kind, angle) {
   } else if (kind === "summon") { /* v37 召唤改逻辑：精英护卫贴身冲锋 + 需求单分身远程点射，不刷普通小怪凑数 */
     var guards = phase >= 3
       ? [{ type: "tank", guard: "护卫" }, { type: "shooter", guard: "分身" }, { type: "shooter", guard: "分身" }]
-      : [{ type: "tank", guard: "护卫" }, { type: "shooter", guard: "分身" }];
+      : phase === 2
+      ? [{ type: "tank", guard: "护卫" }, { type: "shooter", guard: "分身" }]
+      : [{ type: "chaser", guard: "护卫" }, { type: "shooter", guard: "分身" }];
     if (e.bossVariant === "director") guards.push({ type: "shooter", guard: "分身" });
     guards.forEach(function (gd, gi) {
       var ga = (gi / guards.length) * 6.283 + rand(-0.4, 0.4);
@@ -11353,9 +11497,11 @@ function rollPicks() {
 function renderPicks() {
   /* 三选一也不许空白卡：剔除字段不全的强化，池子还有货就补齐三张 */
   currentPicks = (currentPicks || []).filter(function (u) {
-    return u && u.id && u.name && u.icon && u.desc && u.trans && form && u.trans[form.id];
+    return u && u.id && u.name && u.icon && u.desc &&
+      (u.kind === "consumable" || (u.trans && form && u.trans[form.id]));
   });
-  if (currentPicks.length && currentPicks.length < 3) {
+  if (upgradeMode === "shop" && shopStock.length) currentPicks = shopStock.map(function (it) { return it.u; });
+  if (upgradeMode !== "shop" && currentPicks.length && currentPicks.length < 3) {
     allCards().forEach(function (u) {
       if (currentPicks.length < 3 && currentPicks.indexOf(u) < 0 &&
           (u.kind === "module" ? !buildCounts[u.id] : (buildCounts[u.id] || 0) < u.max) &&
@@ -11394,9 +11540,13 @@ function renderPicks() {
       " rar-" + rarityOf(u) + (lockedId === u.id ? " locked-card" : "") + (idx === recoIdx ? " recommended" : "");
     btn.setAttribute("data-upgrade", u.id);
     var priceTag = "";
+    var stockIt = upgradeMode === "shop" ? shopItemOf(u) : null;
     if (upgradeMode === "shop") {
-      priceTag = '<span class="price-tag">' + cardPriceFor(u) + " 金币</span>";
-      if (gold < cardPriceFor(u)) btn.disabled = true;
+      var pr40 = stockIt ? stockIt.price : cardPriceFor(u);
+      priceTag = '<span class="price-tag">' + (stockIt && stockIt.sold ? "已售出" : pr40 + " 金币") + "</span>";
+      if (gold < pr40 || (stockIt && stockIt.sold)) btn.disabled = true;
+      if (stockIt && stockIt.sold) btn.className += " soldout";
+      if (stockIt && stockIt.locked) btn.className += " locked-card";
     } else {
       priceTag = '<span class="tag rar-' + rarityOf(u) + '">' + (u.kind === "module" ? qualityOf(u) : RARITY_NAME[rarityOf(u)]) + "·" + kindName(u) + "</span>";
     }
@@ -11420,34 +11570,24 @@ function renderPicks() {
       (u.kind === "module" && slotOccupant(u.slot) && slotOccupant(u.slot) !== u.id
         ? '<p class="owned">替换【' + chainModById(slotOccupant(u.slot)).name + "】→背包（编程台可换回）</p>"
         : buildCounts[u.id] && u.kind !== "module" ? '<p class="owned">已持有 ×' + buildCounts[u.id] + "，再选继续叠</p>" : "") +
-      (lockedId === u.id ? '<p class="owned">🔒 已锁定，刷新不换掉</p>' : "");
+      ((stockIt && stockIt.locked) ? '<p class="owned">🔒 已锁定：刷新不换、带到下个商店冻价</p>' : "");
     btn.addEventListener("click", function () {
       if (state !== "upgrade" || inputLocked()) return;
       flyCardToBuild(btn, u.icon, u.name);
       if (upgradeMode === "shop") {
-        if (gold < cardPriceFor(u)) return;
-        spendGold(cardPriceFor(u)); shop.cardBuy++;
+        var it40 = shopItemOf(u);
+        if (!it40 || it40.sold || gold < it40.price) return;
+        spendGold(it40.price); shop.cardBuy++; shop.buys = (shop.buys || 0) + 1;
+        it40.sold = true; it40.locked = false;
+        if (lockedShopItem && lockedShopItem.id === u.id) lockedShopItem = null;
         if (lockedId === u.id) lockedId = null;
-        if (u.kind === "consumable") {
-          applyConsumable(u);
-          shopMsg("买下消耗品「" + u.name + "」！永久强化靠升级，金币就花在这种地方。");
-          beep(980, 0.12, "sine", 0.05, 320);
-          var restC = CONSUMABLES.filter(function (x) { return currentPicks.indexOf(x) < 0; });
-          if (restC.length) currentPicks[idx] = restC[irand(0, restC.length - 1)];
-          renderPicks(); renderShop(); lastHud = ""; updateHUD();
-          if (pendingLevels > 0) openLevelUp("shop"); /* 经验书触发升级，选完回商店 */
-          return;
-        }
-        applyUpgrade(u);
-        shopMsg("买下「" + u.name + "」！货架补了一张新的。");
+        if (u.kind === "consumable") applyConsumable(u); else applyUpgrade(u);
+        shopMsg("买下「" + u.name + "」！本店还剩 " +
+          shopStock.filter(function (x) { return !x.sold; }).length + " 件，买一件少一件。");
         beep(980, 0.12, "sine", 0.05, 320);
-        var avail = allCards().filter(function (x) {
-          return (x.kind === "module" ? !buildCounts[x.id] : (buildCounts[x.id] || 0) < x.max) &&
-            currentPicks.indexOf(x) < 0;
-        });
-        if (avail.length) currentPicks[idx] = avail[irand(0, avail.length - 1)];
-        else currentPicks.splice(idx, 1);
         renderPicks(); renderShop(); lastHud = ""; updateHUD();
+        if (pendingLevels > 0) openLevelUp("shop"); /* 经验书触发升级，选完回商店 */
+        return;
       } else if (upgradeMode === "levelup") {
         lockedId = null;
         applyUpgrade(u);
@@ -11471,22 +11611,31 @@ function renderPicks() {
     holder.appendChild(btn);
     var lockBtn = document.createElement("button");
     lockBtn.type = "button";
-    lockBtn.className = "lockbtn" + (lockedId === u.id ? " locked" : "");
-    lockBtn.textContent = lockedId === u.id ? "🔒 已锁定" : "🔓 锁定";
-    lockBtn.setAttribute("aria-label", (lockedId === u.id ? "解锁 " : "锁定 ") + u.name);
+    var isLocked40 = !!(stockIt && stockIt.locked);
+    lockBtn.className = "lockbtn" + (isLocked40 ? " locked" : "");
+    lockBtn.textContent = isLocked40 ? "🔒 已锁定" : "🔓 锁定";
+    lockBtn.setAttribute("aria-label", (isLocked40 ? "解锁 " : "锁定 ") + u.name);
+    if (upgradeMode !== "shop" || (stockIt && stockIt.sold)) lockBtn.style.display = "none";
     lockBtn.addEventListener("click", function (ev) {
       ev.stopPropagation();
-      if (state !== "upgrade" || inputLocked()) return;
-      lockedId = lockedId === u.id ? null : u.id;
-      beep(lockedId ? 880 : 520, 0.09, "sine", 0.045, lockedId ? 240 : -160);
-      shopMsg(lockedId ? "已锁定「" + u.name + "」，刷新和下一轮都不会换掉它。" : "已解锁「" + u.name + "」。");
-      renderPicks();
+      if (state !== "upgrade" || upgradeMode !== "shop" || inputLocked()) return;
+      var itL = shopItemOf(u);
+      if (!itL || itL.sold) return;
+      if (itL.locked) { itL.locked = false; lockedShopItem = null; }
+      else {
+        shopStock.forEach(function (x) { x.locked = false; });
+        itL.locked = true;
+        lockedShopItem = { id: u.id, price: itL.price };
+      }
+      beep(itL.locked ? 880 : 520, 0.09, "sine", 0.045, itL.locked ? 240 : -160);
+      shopMsg(itL.locked ? "已锁定「" + u.name + "」：" + itL.price + " 金币冻价，刷新不换、带到下个商店。" : "已解锁「" + u.name + "」。");
+      renderPicks(); renderShop();
     });
     holder.appendChild(lockBtn);
     wrap.appendChild(holder);
   });
   if (!currentPicks.length) {
-    wrap.innerHTML = '<p class="sub">货架被你买空了，老板在后面默默流泪。</p>';
+    wrap.innerHTML = '<p class="sub">货架空了——点离开继续前进。</p>';
   }
   /* 棱彩卡出现：全屏微光 + 音效（同一批卡只触发一次，锁定重渲染不重复） */
   var sig = upgradeMode + "|" + room + "|" + currentPicks.map(function (u) { return u.id; }).join(",");
@@ -11504,14 +11653,15 @@ function renderShop() {
   $("shopgold").textContent = gold;
   var rb = $("rerollbtn"), hb = $("healbtn"), eb = $("extrabtn");
   rb.innerHTML = koiFree
-    ? '刷新三选一 <span class="price">免费（锦鲤）</span><small>锦鲤显灵，这次不要钱；锁定卡不换</small>'
-    : '刷新三选一 <span class="price">' + rerollCost() + ' 金币</span><small>换一批，越刷越贵；锁定卡不换</small>';
+    ? '刷新货架 <span class="price">免费（锦鲤）</span><small>锦鲤显灵，这次不要钱；锁定/已售不换</small>'
+    : '刷新货架 <span class="price">' + rerollCost() + ' 金币</span><small>未售未锁的换新，越刷越贵；锁定冻价保留</small>';
   rb.disabled = gold < rerollCost();
   hb.innerHTML = '回血 +' + Math.round(40 * healMul()) + ' <span class="price">' + healCost() + ' 金币</span><small>当前生命 ' +
     Math.ceil(player.hp) + " / " + player.maxhp + (player.hp >= player.maxhp ? "（已满）" : "") + "</small>";
-  hb.disabled = gold < healCost() || player.hp >= player.maxhp;
-  eb.innerHTML = '买一个随机消耗品 <span class="price">' + extraCost() + ' 金币</span><small>随机抽一个消耗/临时增益立刻生效</small>';
-  eb.disabled = gold < extraCost();
+  hb.disabled = gold < healCost() || player.hp >= player.maxhp || shop.heal >= 2;
+  if (shop.heal >= 2) hb.innerHTML = '回血 <span class="price">本店已用完（2/2）</span><small>下个商店再来</small>';
+  eb.style.display = "none"; /* v40 取消无限随机消耗品：商店只有四件货 */
+  eb.disabled = true;
   var skb = $("skipbtn"), slb = $("sellbtn");
   skb.style.display = upgradeMode === "free" ? "" : "none";
   skb.innerHTML = '跳过三选一 <span class="price">+15 金币</span><small>这批都不想要？拿钱走人，锁定卡保留到下一轮</small>';
@@ -11535,7 +11685,8 @@ function renderShop() {
   if (wpb) {
     wpb.innerHTML = '换武器 <span class="price">' + weaponSwapCost() + ' 金币</span><small>当前：' +
       (form ? form.name : "—") + " · 三选一换一把，模块强化全保留，越换越贵</small>";
-    wpb.disabled = gold < weaponSwapCost() || upgradeMode !== "shop";
+    wpb.disabled = gold < weaponSwapCost() || upgradeMode !== "shop" || (shop.weaponSwapVisit || 0) >= 1;
+    if ((shop.weaponSwapVisit || 0) >= 1) wpb.innerHTML = '换武器 <span class="price">本店已换过</span><small>当前：' + (form ? form.name : "—") + '</small>';
   }
   var bnb = $("benchbtn");
   var equippedN = (attackChain.hit ? 1 : 0) + (attackChain.cont ? 1 : 0) + (attackChain.trig ? 1 : 0) + (attackChain.formMod ? 1 : 0);
@@ -11544,15 +11695,10 @@ function renderShop() {
     " · 拆装模块、调结算顺序看预览、看 24 种配方图鉴</small>";
   bnb.disabled = false;
   var snb = $("sinkbtn");
-  if (snb) {
-    var sinkFrac31 = gold > 3000 ? 0.45 : gold > 1200 ? 0.35 : 0.25;
-    var sinkCost = Math.max(60, Math.floor(gold * sinkFrac31));
-    snb.innerHTML = '金币熔炉·烧钱换伤害 <span class="price">' + sinkCost + ' 金币</span><small>烧掉 ' + Math.round(sinkFrac31 * 100) + '% 金币，换伤害 +7% · 回血 · 精力回满（钱越多熔得越狠）</small>';
-    snb.disabled = gold < 60;
-  }
+  if (snb) { snb.style.display = "none"; snb.disabled = true; } /* v40 取消金币熔炉无限买伤害 */
   var shb = $("shelfbtn");
   if (shb) {
-    shb.style.display = upgradeMode === "shop" ? "" : "none";
+    shb.style.display = (upgradeMode === "shop" && theme && theme.id === "shop") ? "" : "none"; /* 翻货架只在商店地牢 */
     shb.innerHTML = shelfFlipped ? '货架翻过了<small>隐藏货已拿走，老板盯着你</small>'
       : '翻货架找隐藏货 <span class="price">免费 · 每店一次</span><small>22% 出稀有强化 / 金币 / 回血 / 免费刷新</small>';
     shb.disabled = shelfFlipped;
@@ -11780,11 +11926,11 @@ function removeUpgrade(u) {
     case "explosion": S.explosion--; break;
     case "bounce": S.bounce--; break;
     case "pierce": S.pierce--; if (form.id === "orbit") S.dmgMul /= 1.15; break;
-    case "homing": S.homing--; break;
+    case "homing": S.homing--; S.dmgMul /= 1.04; break;
     case "haste": S.comboHit = Math.max(0, (S.comboHit || 0) - 1); break;
-    case "flyspeed": S.fly--; S.flyMul /= 1.22; S.stunHit = Math.max(0, (S.stunHit || 0) - 1); break;
-    case "crit": S.crit -= 0.10; S.weakCrit = Math.max(0, (S.weakCrit || 0) - 1); break;
-    case "lifesteal": S.lifesteal = Math.max(0, S.lifesteal - 0.03); S.overShield = Math.max(0, (S.overShield || 0) - 1); break;
+    case "flyspeed": S.fly--; S.flyMul /= 1.16; S.stunHit = Math.max(0, (S.stunHit || 0) - 1); break;
+    case "crit": S.crit -= 0.08; S.weakCrit = Math.max(0, (S.weakCrit || 0) - 1); break;
+    case "lifesteal": S.lifesteal = Math.max(0, S.lifesteal - 0.015); S.overShield = Math.max(0, (S.overShield || 0) - 1); break;
     case "loading": S.loading--; break;
     case "danmaku": S.danmaku--; break;
     case "banana": S.banana--; break;
@@ -11792,15 +11938,15 @@ function removeUpgrade(u) {
     case "hotpot": S.hotpot--; break;
     case "keyboard": S.keyboard--; break;
     case "split": S.split--; break;
-    case "guide": S.guide--; break;
+    case "guide": S.guide--; S.dmgMul /= 1.06; break;
     case "crit2": S.crit -= 0.08; S.critChain = Math.max(0, (S.critChain || 0) - 1); break;
     case "killheal": S.killheal--; break;
     case "movespeed": S.swiftStep = Math.max(0, (S.swiftStep || 0) - 1); S.moveMul /= 1.06; break;
-    case "bigsize": S.sizeMul /= 1.25; S.heavyHead = Math.max(0, (S.heavyHead || 0) - 1); break;
+    case "bigsize": S.sizeMul /= 1.18; S.heavyHead = Math.max(0, (S.heavyHead || 0) - 1); break;
     case "elemfire": S.elemFire--; break;
     case "elemice": S.elemIce--; break;
     case "elemvolt": S.elemVolt--; break;
-    case "koi": S.koi--; break;
+    case "koi": S.koi--; S.goldMul /= 1.08; break;
     case "catpaw": S.catpaw--; break;
     case "qworker": if (quests.qworker && quests.qworker.done) S.rateMul /= 1.30; delete quests.qworker; break;
     case "qfinance": if (quests.qfinance && quests.qfinance.done) S.goldMul /= 1.5; delete quests.qfinance; break;
@@ -11810,9 +11956,9 @@ function removeUpgrade(u) {
     case "qnight":
       if (quests.qnight && quests.qnight.done) { S.nightDone = false; if (S.lifesteal <= 0.011) S.lifesteal = 0; }
       delete quests.qnight; break;
-    case "glass": S.dmgMul /= 1.6; player.maxhp += 30; break;
-    case "adrenaline": S.rateMul /= 1.4; S.hurtMul /= 1.25; break;
-    case "greed": S.goldMul /= 1.8; S.priceMul /= 1.3; break;
+    case "glass": S.dmgMul /= 1.42; player.maxhp += 30; break;
+    case "adrenaline": S.rateMul /= 1.28; S.hurtMul /= 1.25; break;
+    case "greed": S.goldMul /= 1.5; S.priceMul /= 1.3; break;
     case "giant": S.dmgMul /= 1.35; S.sizeMul /= 1.3; S.moveMul /= 0.85; if (!buildCounts.giant) player.r = 15; break;
     case "combo": S.combo--; if (S.combo <= 0) comboStacks = 0; break;
     case "backwater": S.backwater--; player.maxhp += 10; break;
@@ -11830,9 +11976,9 @@ function removeUpgrade(u) {
     case "dualhp": S.dualhp--; break;
     case "streakcharge": S.streakcharge--; break;
     case "caffeine": S.caffeine--; S.regenMul /= 1.30; S.killEnergy = Math.max(0, S.killEnergy - 2.5); break;
-    case "overclock": S.rateMul /= 1.45; S.dmgMul /= 1.15; S.costMul /= 1.35; break;
-    case "bloodpact": S.dmgMul /= 1.5; S.lifesteal = Math.max(0, S.lifesteal - 0.03); S.hurtMul /= 1.15; player.maxhp += 25; break;
-    case "gambler": S.gambler--; S.crit -= 0.25; break;
+    case "overclock": S.rateMul /= 1.3; S.dmgMul /= 1.1; S.costMul /= 1.35; break;
+    case "bloodpact": S.dmgMul /= 1.35; S.lifesteal = Math.max(0, S.lifesteal - 0.02); S.hurtMul /= 1.15; player.maxhp += 25; break;
+    case "gambler": S.gambler--; S.crit -= 0.18; break;
   }
   checkContracts(false);
 }
@@ -11901,12 +12047,12 @@ function finishWave() {
     okrGoal = null;
   }
   /* v37 收获复利：未花金币波末 2% 利息（上限25），存钱爆发与每波花光双策略都成立；存钱罐再叠 */
-  var piggyInterest = Math.min(25, Math.floor(gold * 0.02)) +
-    (hasCurio("piggy") ? Math.min(30, Math.floor(gold * 0.04)) : 0);
+  var piggyInterest = Math.min(12, Math.floor(gold * 0.01)) +
+    (hasCurio("piggy") ? Math.min(20, Math.floor(gold * 0.03)) : 0);
   var powerbankFee = hasCurio("powerbank") ? Math.min(2, gold) : 0; /* v27 充电宝计费 */
   if (powerbankFee > 0) gold -= powerbankFee;
   /* v37 工资到账：波次越后工资越高，金币后期仍有购买力（消耗/换武器/熔炉） */
-  var salary37 = theme.id === "shop" ? 0 : Math.round((16 + room * 13) * goldMulNow());
+  var salary37 = theme.id === "shop" ? 0 : Math.round((8 + room * 7) * goldMulNow()); /* v40 工资砍半，金币要取舍 */
   pendingSalary37 = salary37; pendingInterest37 = piggyInterest;
   var bonus = salary37 + (theme.id === "elite" ? Math.round(25 * goldMulNow()) : 0) +
     (hasCurio("envelope") ? 15 : 0) + weeklyBonusPending + okrRewardPending + piggyInterest;
@@ -11915,7 +12061,7 @@ function finishWave() {
   waveEvent = null; pendingBooms = [];
   grindStacks = 0; grindTimer = 0; /* 卷王势头只在本波内，波间重新卷 */
   /* 奇物掉落：首波必掉认识系统，精英波必掉，其余 40% */
-  curioPending = curioPool().length > 0 && (room === 1 || theme.id === "elite" || Math.random() < 0.4);
+  curioPending = curioPool().length > 0 && (theme.id === "elite" || Math.random() < (room === 1 ? 0.55 : 0.35)); /* v40 奇物不再首波白送 */
   enemies.forEach(function (e) {
     burst(e.x, e.y, "#8b94c4", 10, 150);
     /* 剩余怪分阶段消散：剪影塌下 + 墨滩，不是整屏突然消失 */
@@ -11966,19 +12112,18 @@ function updateSettle(dt) {
     var rest = 0;
     coins.forEach(function (cn) { rest += cn.val; });
     if (rest > 0) { addGold(rest, true); coins = []; }
-    healPlayer(12 + (hasCurio("plant") ? 10 : 0) + 8 * lawN("diner") * (clauseOn("wellness") ? 2 : 1)); /* 办公室绿植额外回血 */
+    healPlayer(8 + (hasCurio("plant") ? 10 : 0) + 8 * lawN("diner") * (clauseOn("wellness") ? 2 : 1)); /* 办公室绿植额外回血 */
     if (theme.id === "elite") { addGold(Math.round(25 * goldMulNow()), true); }
     if (hasCurio("envelope")) { addGold(15, true); }
     if (weeklyBonusPending > 0) { addGold(weeklyBonusPending, true); weeklyBonusPending = 0; }
     if (okrRewardPending > 0) { addGold(okrRewardPending, true); okrRewardPending = 0; }
     if (pendingSalary37 > 0) { addGold(pendingSalary37, true); pendingSalary37 = 0; }
     if (pendingInterest37 > 0) { addGold(pendingInterest37, true); pendingInterest37 = 0; }
-    /* v37 第一波后先选武器；临时增益打完一波失效 */
+    /* v40 波末流程：升级 -> 奇物 -> 商店四件 -> 路线/事件；临时增益打完一波失效 */
     tempBuffs = { rate: 0, crit: 0, move: 0 };
-    if (room === 1 && !weaponPicked) openWeaponPick("wave1");
-    else if (pendingLevels > 0) openLevelUp("waveend");
-    else if (curioPending && curioPool().length) openCurio();
-    else proceedNext();
+    if (pendingLevels > 0) openLevelUp("waveend");
+    else if (curioPending && curioPool().length) { curioNext = openShopRoom; openCurio(); }
+    else openShopRoom();
   }
 }
 function openUpgrade() {
@@ -11986,10 +12131,9 @@ function openUpgrade() {
   if (pendingSalary37 > 0) { addGold(pendingSalary37, true); pendingSalary37 = 0; }
   if (pendingInterest37 > 0) { addGold(pendingInterest37, true); pendingInterest37 = 0; }
   tempBuffs = { rate: 0, crit: 0, move: 0 };
-  if (room === 1 && !weaponPicked) { openWeaponPick("wave1"); return; }
   if (pendingLevels > 0) openLevelUp("waveend");
-  else if (curioPending && curioPool().length) openCurio();
-  else proceedNext();
+  else if (curioPending && curioPool().length) { curioNext = openShopRoom; openCurio(); }
+  else openShopRoom();
 }
 
 /* Boss 击杀奖励：棱彩强化三选一（池空降金档）→ 稀有奇物 → 结算/无尽继续 */
@@ -12001,7 +12145,7 @@ function openBossReward() {
   resetInputState();
   state = "upgrade";
   upgradeMode = "bossreward";
-  $("shopbar").style.display = ""; $("upgrade").classList.remove("no-shop");
+  $("shopbar").style.display = "none"; $("upgrade").classList.add("no-shop"); /* v40 结算不许花钱买一堆buff */
   var avail = allCards().filter(function (u) {
     return (u.kind === "module" ? !buildCounts[u.id] : (buildCounts[u.id] || 0) < u.max) &&
       u.trans && form && u.trans[form.id];
@@ -12015,8 +12159,7 @@ function openBossReward() {
   $("leavewrap").style.display = currentPicks.length ? "none" : "block";
   $("leavebtn").textContent = "强化池已掏空，领奇物去";
   koiFree = false;
-  shopMsg("甲方的遗产：棱彩三选一 + 稀有奇物，别客气。");
-  renderPicks(); renderShop();
+  renderPicks();
   lastHud = ""; updateHUD();
   showOverlay("upgrade");
   beep(880, 0.2, "triangle", 0.07, 440);
@@ -12041,13 +12184,11 @@ function openWeaponPick(returnTo) {
   $("shopbar").style.display = "none"; $("upgrade").classList.add("no-shop");
   $("leavewrap").style.display = weaponPickReturn === "shop" ? "block" : "none";
   $("leavebtn").textContent = "不换了，回商店";
-  $("uptitle").textContent = weaponPickReturn === "shop" ? "换武器" : "武器到手！三选一";
+  $("uptitle").textContent = "换武器";
   $("upsub").textContent = "点卡选武器；点「详情」展开全文看完再选。已装的攻击链模块和强化全部保留。";
-  var pool = shuffle(Object.keys(FORMS).filter(function (k) {
-    return !(weaponPicked && form && FORMS[k].id === form.id && form.name !== "基础订书机");
-  }).slice());
+  var pool = Object.keys(FORMS).filter(function (k) { return !(form && FORMS[k].id === form.id); });
   currentPicks = [];
-  renderWeaponPicks(pool.slice(0, 3).map(function (k) { return FORMS[k]; }));
+  renderWeaponPicks(pool.map(function (k) { return FORMS[k]; })); /* v40 换武器四把全展示，短句+详情看完再选 */
   lastHud = ""; updateHUD();
   showOverlay("upgrade");
   beep(880, 0.16, "triangle", 0.06, 330);
@@ -12105,8 +12246,8 @@ function afterWeaponPick() {
   if (weaponPickReturn === "shop") {
     upgradeMode = "shop";
     $("shopbar").style.display = ""; $("upgrade").classList.remove("no-shop");
-    $("uptitle").textContent = "商店地牢";
-    $("upsub").textContent = "金币只买消耗/治疗/刷新/临时增益/换武器——永久强化靠升级三选一。";
+    $("uptitle").textContent = theme && theme.id === "shop" ? "商店地牢" : "第 " + room + " 波后 · 商店";
+    $("upsub").textContent = "四件货买一件少一件；刷新递增，锁定冻价带下店。";
     $("leavewrap").style.display = "block";
     $("leavebtn").textContent = "离开商店，继续前进";
     renderPicks(); renderShop();
@@ -12114,27 +12255,33 @@ function afterWeaponPick() {
     return;
   }
   if (pendingLevels > 0) openLevelUp("waveend");
-  else if (curioPending && curioPool().length) openCurio();
-  else proceedNext();
+  else if (curioPending && curioPool().length) { curioNext = openShopRoom; openCurio(); }
+  else openShopRoom();
 }
 function openShopRoom() {
+  /* v40 每波后商店（Brotato 节奏）：四件保底、买一件少一件、刷新递增、锁定冻价带下店 */
   $("sellpanel").classList.remove("open"); $("benchpanel").classList.remove("open");
   $("subpanel").classList.remove("open");
+  document.body.classList.remove("settling");
   resetInputState();
   state = "upgrade";
   upgradeMode = "shop";
+  shop.reroll = 0; shop.heal = 0; shop.weaponSwapVisit = 0; shop.buys = 0;
   $("shopbar").style.display = ""; $("upgrade").classList.remove("no-shop");
-  currentPicks = rollConsumables();
-  $("uptitle").textContent = "商店地牢";
-  $("upsub").textContent = "金币只买消耗/治疗/刷新/临时增益/换武器——永久强化靠升级三选一。" +
-    ((room + 1) % 5 === 0 ? "离开后直面甲方，钱留着没用。" : "");
+  rollShopStock(true);
+  var inShopTheme = theme && theme.id === "shop";
+  $("uptitle").textContent = inShopTheme ? "商店地牢" : "第 " + room + " 波后 · 商店";
+  $("upsub").textContent = "四件货：模块/强化/消耗混合，买一件少一件不补货。刷新越刷越贵，锁定一件冻价带到下个商店。" +
+    ((room + 1) % 5 === 0 ? "离开后直面甲方，钱留着没用，补给拉满。" : "金币有限，买大件还是留钱锁定，自己取舍。");
   $("leavewrap").style.display = "block";
   $("leavebtn").textContent = "离开商店，继续前进";
   koiFree = rollKoiFree();
-  shopMsg(koiFree ? "锦鲤显灵：本次刷新免费！" : "");
+  shopMsg(koiFree ? "锦鲤显灵：本次刷新免费！" :
+    lockedShopItem ? "锁定的货已带到本店，价格冻结。" : "");
   renderPicks(); renderShop();
   lastHud = ""; updateHUD();
   showOverlay("upgrade");
+  saveGame("upgrade");
   beep(880, 0.14, "sine", 0.05, 220);
 }
 /* ================= v38 波间风险收益事件 =================
@@ -12263,7 +12410,6 @@ function eventDue() {
    稳健（补给/借地图机制）/ 高危（预付赏金+金币翻倍图）/ 特殊事件（宝箱或金币雨必出）。
    每条都写明风险、回报和适合谁，选哪条这局剧本就往哪走。 */
 function proceedNext() {
-  if (!weaponPicked && room <= 1) { openWeaponPick("wave1"); return; } /* 兜底：没选武器不进路线 */
   if (eventDue()) { openEventChoice(); return; } /* v38 波间事件/休息间隔，先选事件再选路线 */
   resetInputState();
   saveGame("route"); /* v29 选路线前自动存档 */
@@ -12335,14 +12481,25 @@ $("rerollbtn").addEventListener("click", function () {
   spendGold(rerollCost());
   if (!wasFree) shop.reroll++;
   koiFree = rollKoiFree();
-  currentPicks = upgradeMode === "shop" ? rollConsumables() : rollPicks();
+  if (upgradeMode === "shop") {
+    var kept40 = shopStock.filter(function (it) { return it.sold || it.locked; });
+    var fresh40 = rollShopStock(false).filter(function (it) {
+      return !kept40.some(function (k) { return k.u.id === it.u.id; });
+    });
+    shopStock = kept40.concat(fresh40).slice(0, 4);
+    while (shopStock.length < 4) {
+      var cu40 = CONSUMABLES[irand(0, CONSUMABLES.length - 1)];
+      shopStock.push({ u: cu40, price: cardPriceFor(cu40), sold: false, locked: false });
+    }
+    currentPicks = shopStock.map(function (it) { return it.u; });
+  } else currentPicks = rollPicks();
   shopMsg(wasFree ? "锦鲤显灵，这次刷新免费！" :
-    lockedId ? "刷新了，锁定的卡还在。" : "刷新了，看看这批顺不顺眼。");
+    lockedShopItem ? "刷新了，锁定的货冻价还在。" : "刷新了，看看这批顺不顺眼。");
   beep(660, 0.1, "triangle", 0.05, 260);
   renderPicks(); renderShop(); lastHud = ""; updateHUD();
 });
 $("healbtn").addEventListener("click", function () {
-  if (state !== "upgrade" || inputLocked() || gold < healCost() || player.hp >= player.maxhp) return;
+  if (state !== "upgrade" || upgradeMode !== "shop" || inputLocked() || gold < healCost() || player.hp >= player.maxhp || shop.heal >= 2) return;
   spendGold(healCost()); shop.heal++;
   healPlayer(40);
   shopMsg("回血 +" + Math.round(40 * healMul()) + "，现在 " + Math.ceil(player.hp) + " / " + player.maxhp + "。");
@@ -12350,6 +12507,7 @@ $("healbtn").addEventListener("click", function () {
   renderShop(); lastHud = ""; updateHUD();
 });
 $("extrabtn").addEventListener("click", function () {
+  return; /* v40 已取消无限随机消耗品 */
   if (state !== "upgrade" || inputLocked()) return;
   if (gold < extraCost()) return;
   spendGold(extraCost()); shop.extra++;
@@ -12415,6 +12573,7 @@ $("shelfbtn").addEventListener("click", function () {
   renderShop(); lastHud = ""; updateHUD();
 });
 $("sinkbtn").addEventListener("click", function () {
+  return; /* v40 已取消金币熔炉无限买伤害 */
   if (state !== "upgrade" || inputLocked() || gold < 60) return;
   var cost = Math.max(60, Math.floor(gold * (gold > 3000 ? 0.45 : gold > 1200 ? 0.35 : 0.25)));
   spendGold(cost);
@@ -12446,9 +12605,9 @@ $("lawbtn").addEventListener("click", function () {
   openLawPanel();
 });
 $("weaponbtn").addEventListener("click", function () {
-  if (state !== "upgrade" || upgradeMode !== "shop" || inputLocked() || gold < weaponSwapCost()) return;
+  if (state !== "upgrade" || upgradeMode !== "shop" || inputLocked() || gold < weaponSwapCost() || (shop.weaponSwapVisit || 0) >= 1) return;
   spendGold(weaponSwapCost());
-  shop.weaponSwap = (shop.weaponSwap || 0) + 1;
+  shop.weaponSwap = (shop.weaponSwap || 0) + 1; shop.weaponSwapVisit = (shop.weaponSwapVisit || 0) + 1;
   beep(880, 0.14, "triangle", 0.06, 300);
   openWeaponPick("shop");
 });
@@ -16044,10 +16203,10 @@ document.addEventListener("pointerdown", function (ev) {
 /* 首次交互解锁音频并起 BGM（浏览器自动播放策略） */
 window.addEventListener("pointerdown", function () { ensureAudio(); startBgm(); }, { once: true });
 window.addEventListener("keydown", function () { ensureAudio(); startBgm(); }, { once: true });
-$("againbtn").addEventListener("click", function () { if ((state !== "dead" && state !== "win") || inputLocked()) return; startRun(staplerForm()); }); /* v37 一键重开同样订书机开局、第一波后选武器 */
+$("againbtn").addEventListener("click", function () { if ((state !== "dead" && state !== "win") || inputLocked()) return; startRun(form && FORMS[form.id] ? FORMS[form.id] : FORMS[menuWeaponId]); }); /* v40 重开保留本局武器 */
 $("seedbtn").addEventListener("click", function () { /* v38 同种子复盘：同一张图再打一遍 */
   if ((state !== "dead" && state !== "win") || inputLocked()) return;
-  startRun(staplerForm(), runSeedStr);
+  startRun(form && FORMS[form.id] ? FORMS[form.id] : FORMS[menuWeaponId], runSeedStr);
 });
 $("endlessbtn").addEventListener("click", function () {
   if (state !== "win" || endless || inputLocked()) return;
@@ -16181,7 +16340,7 @@ var suppressClickX = -9999, suppressClickY = -9999; /* v39 按 pointerId 分开�
 document.addEventListener("pointerdown", function (ev) {
   var b = ev.target && ev.target.closest ? ev.target.closest("button") : null;
   /* v37 武器详情展开区不走点按兜底，否则兜底把点击重定向到整卡误选武器 */
-  if (ev.target && ev.target.closest && ev.target.closest(".wdetailbtn")) { delete tapInfos[ev.pointerId]; return; }
+  if (ev.target && ev.target.closest && ev.target.closest(".wdetailbtn,.wdetail-link")) { delete tapInfos[ev.pointerId]; return; } /* v40 开局武器详情同样豁免 */
   if (inputLocked() && !(b && b.classList.contains("lock-exempt"))) { delete tapInfos[ev.pointerId]; return; }
   if (b && b.id !== "atkbtn" && !b.disabled)
     tapInfos[ev.pointerId] = { el: b, x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, state: state };
@@ -16310,7 +16469,7 @@ function continueRun() {
   if (!Array.isArray(runStats.events)) runStats.events = [];
   lastEventRoom = d.lastEventRoom === undefined ? -1 : d.lastEventRoom;
   mechZones = []; decoyReady = !!(S && S.decoy > 0); decoyCd = 0;
-  if (!weaponPicked) form = staplerForm(); /* 第一波存档读回来还是订书机 */
+  weaponPicked = true; /* v40 旧存档也按正式武器读回，不再发订书机 */
   appliedFormMod = attackChain.formMod || null; /* S 里已含形态模块增量，不重复结算 */
   pendingLevels = d.pendingLevels || 0; levelReturn = null; xpOrbs = [];
   curioPending = !!d.curioPending;
@@ -16344,6 +16503,8 @@ function syncMenuSelections() {
     x.classList.toggle("sel", x.getAttribute("data-pact") === pactId);
   });
   var lb = $("lockbtn"); if (lb) lb.textContent = "索敌：" + LOCK_MODES[lockMode];
+  if (form && FORMS[form.id]) menuWeaponId = form.id;
+  renderMenuWeapons();
 }
 
 /* ================= v29 图鉴 ================= */
@@ -16763,14 +16924,32 @@ renderBuild();
 updateHUD();
 refreshContinueBtn();
 syncMenuSelections();
+renderMenuWeapons();
 applyLayout();
 requestAnimationFrame(loop);
 
+/* v40 调试/探针钩子：只读状态 + 直达Boss/商店核查技能与货架真触发 */
+window.__rgDebug = {
+  state: function () { return { state: state, upgradeMode: upgradeMode, room: room, theme: theme && theme.id,
+    form: form && form.id, gold: gold, level: playerLevel, xp: playerXp, xpNeed: xpNeed(playerLevel),
+    pendingLevels: pendingLevels, hp: Math.ceil(player.hp), maxhp: player.maxhp,
+    enemies: enemies.length, bossHp: bossRef ? Math.ceil(bossRef.hp) : null,
+    bossMax: bossRef ? bossRef.maxhp : null, bossPhase: bossRef ? bossRef.bossPhase : null,
+    obstacles: obstacles.length, bossLock: !!bossLock, disabledMod: disabledMod ? disabledMod.id : null }; },
+  shop: function () { return shopStock.map(function (it) { return { id: it.u.id, name: it.u.name, kind: it.u.kind || "upgrade", price: it.price, sold: it.sold, locked: !!it.locked }; }); },
+  bossLog: function () { return bossLog40.slice(); },
+  dps: function () { var d = dpsBreakdown(S); return { core: Math.round(d.core), aux: Math.round(d.aux), total: Math.round(d.total) }; },
+  xpCurve: function () { var out = []; for (var i = 1; i <= 10; i++) out.push(xpNeed(i)); return out; },
+  gotoBoss: function () { openLaw(5, "boss"); },
+  gotoShop: function () { openShopRoom(); },
+  hurtBoss: function (frac) { if (bossRef) { bossRef.hp = Math.max(1, bossRef.maxhp * frac); } },
+  giveModule: function () { var m = CHAIN_MODS.filter(function (x) { return x.slot === "hit"; })[0]; if (m) applyUpgrade(m); return m && m.id; }
+};
 /* ================= v38 玩家反馈 =================
    主路径：复制文本发给 funana；可选：GitHub 预填 Issue（公开、需登录，点 Submit 才算发出）。
    只附游戏数据，不收集个人信息；本机列表存 localStorage。打开/关闭不改 state，不丢局。 */
 (function () {
-  var FB_KEY = "rg-feedback-v1", FB_VERSION = "v38";
+  var FB_KEY = "rg-feedback-v1", FB_VERSION = "v40";
   var FB_CATS = ["不好玩", "太难", "太简单", "卡顿", "bug", "武器", "怪物", "Boss", "其他"];
   var fbCat = "其他", fbRating = 0;
   function fbEl(id) { return document.getElementById(id); }

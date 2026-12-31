@@ -2282,6 +2282,57 @@
     .trainweaponbtn{min-width:62px;padding:5px 7px 4px}
     .trainweaponbtn .tw-name{font-size:11.5px}
   }
+
+  /* ---------- v38 玩家反馈 ---------- */
+  #feedbackpanel{position:absolute;inset:0;z-index:72;display:none;align-items:center;justify-content:center;
+    background:rgba(10,7,3,.74);padding:14px}
+  #feedbackpanel.open{display:flex}
+  .fbsheet{background:linear-gradient(165deg,#f0e2bc,#e2cd9c);color:#2b1e12;border:3px solid #2b1e12;
+    border-radius:20px 6px 21px 7px/7px 21px 6px 20px;box-shadow:6px 7px 0 rgba(0,0,0,.55);
+    width:min(640px,97%);max-height:95%;overflow-y:auto;touch-action:pan-y;padding:16px 20px 18px;text-align:left}
+  .fbsheet h2{margin:0 0 4px;font-family:"Ma Shan Zheng","PingFang SC",sans-serif;font-size:27px}
+  .fbsub{margin:0 0 10px;font-size:13.5px;line-height:1.6;color:#43321e}
+  .fblabel{display:block;margin:12px 0 6px;font-size:14px;font-weight:900;color:#7a2e22}
+  #fbcats,#fbrating{display:flex;gap:7px;flex-wrap:wrap}
+  .fbcat{min-height:44px;padding:8px 16px;font-size:15px;font-weight:800;background:#e9d9ae;color:#2b1e12;
+    border:2.5px solid #2b1e12;border-radius:999px;box-shadow:2px 2px 0 rgba(0,0,0,.4)}
+  .fbcat.sel{background:#7a2e22;color:#fff3d6}
+  .fbstar{min-width:52px;min-height:48px;font-size:17px;font-weight:900;background:#e9d9ae;color:#2b1e12;
+    border:2.5px solid #2b1e12;border-radius:13px 4px 14px 5px/5px 14px 4px 13px;box-shadow:2px 2px 0 rgba(0,0,0,.4)}
+  .fbstar.sel{background:#c98a1b;color:#fff8e2}
+  #fbtext{width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;font-weight:700;color:#2b1e12;
+    background:#fff8e2;border:2.5px solid #2b1e12;border-radius:12px 4px 13px 5px/5px 13px 4px 12px}
+  #fbtext::placeholder{color:#8a7250;font-weight:400}
+  #fbcontext{margin:12px 0 0;font-size:12.5px;line-height:1.6;color:#5a4630}
+  .fbactions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px;align-items:stretch}
+  .fbactions .bigbtn{margin:0;min-height:48px}
+  #fbcopy{flex:1 1 220px;font-size:19px}
+  .fbsecondary{display:flex;gap:9px;flex-wrap:wrap;margin-top:9px}
+  .fbsecondary .bigbtn{margin:0;min-height:44px;font-size:14.5px;padding:6px 18px}
+  #fbmsg{margin:10px 0 0;min-height:20px;font-size:14px;font-weight:800;color:#14532d}
+  #fbcopytext{width:100%;box-sizing:border-box;height:110px;margin-top:8px;padding:10px;font-size:13px;
+    color:#2b1e12;background:#fff8e2;border:2px solid #2b1e12;border-radius:10px}
+  .fbhistitle{margin:16px 0 6px;font-size:16px;color:#7a2e22}
+  .fbitem{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;margin-bottom:7px;
+    background:rgba(255,248,226,.75);border:2px solid rgba(43,30,18,.55);
+    border-radius:12px 4px 13px 5px/5px 13px 4px 12px}
+  .fbitem .fbmain{flex:1;min-width:0}
+  .fbitem b{font-size:14.5px}
+  .fbitem p{margin:2px 0 0;font-size:12.5px;line-height:1.5;color:#5a4630;word-break:break-word}
+  .fbitem .fbbtns{display:flex;flex-direction:column;gap:6px;flex:none}
+  .fbitem button{min-height:38px;padding:5px 14px;font-size:13.5px;font-weight:800;background:#e9d9ae;
+    color:#2b1e12;border:2px solid #2b1e12;border-radius:999px}
+  .fbempty{font-size:13.5px;color:#6b5636;margin:4px 0}
+  body.compact-landscape #feedbackpanel{padding:8px}
+  body.compact-landscape .fbsheet{padding:10px 16px 12px;max-height:97%}
+  body.compact-landscape .fbsheet h2{font-size:21px}
+  body.compact-landscape .fbsub{font-size:12px;margin-bottom:4px}
+  body.compact-landscape .fblabel{margin:8px 0 4px;font-size:13px}
+  body.compact-landscape .fbcat{min-height:38px;padding:5px 13px;font-size:13.5px}
+  body.compact-landscape .fbstar{min-width:46px;min-height:40px;font-size:15px}
+  body.compact-landscape #fbtext{padding:8px 12px}
+  body.compact-landscape .fbactions .bigbtn{min-height:42px}
+  body.compact-landscape #fbcopy{font-size:17px}
 </style>
 </head>
 <body class="overlay-open">
@@ -2364,6 +2415,7 @@
           <button class="homebtn" id="codexbtn" type="button">图鉴</button>
           <button class="homebtn" id="guidebtn" type="button">新手引导</button>
           <button class="homebtn" id="homelayoutbtn" type="button">设置</button>
+          <button class="homebtn" id="homefeedbackbtn" type="button">反馈</button>
         </div>
       </div>
       <button class="hbtn setup-only" id="setupback" type="button">← 返回</button>
@@ -2540,6 +2592,7 @@
         <button class="hbtn" id="joycurvebtn" type="button">摇杆：柔和</button>
         <button class="hbtn" id="lockbtn" type="button">索敌：智能</button>
         <button class="hbtn" id="pausecodexbtn" type="button">图鉴</button>
+        <button class="hbtn" id="pausefeedbackbtn" type="button">反馈</button>
       </div>
       <div id="pausebuild" aria-label="本局构筑，点任意一项看具体效果"></div>
       <div id="keybinds" aria-label="键盘按键重映射"></div>
@@ -2571,6 +2624,32 @@
         <p id="detaildesc"></p>
         <div id="detailrows"></div>
         <button class="bigbtn ghost lock-exempt" id="detailclose" type="button">知道了，关掉</button>
+      </div>
+    </div>
+
+    <div id="feedbackpanel" role="dialog" aria-modal="true" aria-label="玩家反馈">
+      <div class="fbsheet">
+        <h2>玩家反馈</h2>
+        <p class="fbsub">选个分类，一句话说清，点「复制反馈发给作者」，把复制的文本<b>发给 funana 即可</b>。只附带游戏数据（版本/波次/等级/武器/构筑/种子/设备尺寸），不收集姓名电话等个人信息。</p>
+        <span class="fblabel">分类</span>
+        <div id="fbcats" role="group" aria-label="反馈分类"></div>
+        <label class="fblabel" for="fbtext">一句话</label>
+        <input id="fbtext" type="text" maxlength="120" placeholder="比如：第3波怪太密，根本躲不开" autocomplete="off" />
+        <span class="fblabel">满意度（可选，再点一次取消）</span>
+        <div id="fbrating" role="group" aria-label="满意度 1 到 5"></div>
+        <p id="fbcontext"></p>
+        <div class="fbactions">
+          <button class="bigbtn" id="fbcopy" type="button">复制反馈发给作者</button>
+          <button class="bigbtn ghost" id="fbclose" type="button">关闭</button>
+        </div>
+        <div class="fbsecondary">
+          <button class="bigbtn ghost" id="fbsave" type="button">保存到本机</button>
+          <button class="bigbtn ghost" id="fbgithub" type="button">提交到 GitHub（公开 · 需登录 GitHub）</button>
+        </div>
+        <p id="fbmsg" aria-live="polite"></p>
+        <textarea id="fbcopytext" readonly aria-label="反馈文本，可长按复制" style="display:none"></textarea>
+        <h3 class="fbhistitle">本机已保存的反馈</h3>
+        <div id="fblist"></div>
       </div>
     </div>
   </div>
@@ -16521,6 +16600,190 @@ refreshContinueBtn();
 syncMenuSelections();
 applyLayout();
 requestAnimationFrame(loop);
+
+/* ================= v38 玩家反馈 =================
+   主路径：复制文本发给 funana；可选：GitHub 预填 Issue（公开、需登录，点 Submit 才算发出）。
+   只附游戏数据，不收集个人信息；本机列表存 localStorage。打开/关闭不改 state，不丢局。 */
+(function () {
+  var FB_KEY = "rg-feedback-v1", FB_VERSION = "v38";
+  var FB_CATS = ["不好玩", "太难", "太简单", "卡顿", "bug", "武器", "怪物", "Boss", "其他"];
+  var fbCat = "其他", fbRating = 0;
+  function fbEl(id) { return document.getElementById(id); }
+  function fbContext() {
+    var inRun = state !== "menu";
+    var build = "主菜单（未开局）";
+    if (inRun) {
+      try {
+        var parts = [];
+        collectBuildItems().forEach(function (g) {
+          if (g.items.length) parts.push(g.title + ": " +
+            g.items.map(function (i) { return i.label; }).join("、"));
+        });
+        build = parts.join("；") || "暂无构筑";
+      } catch (e) { build = "构筑读取失败"; }
+    }
+    if (build.length > 800) build = build.slice(0, 800) + "…";
+    return { version: FB_VERSION, wave: inRun ? room : "—",
+      level: inRun ? playerLevel : "—", weapon: inRun ? weaponName() : "—",
+      build: build, seed: (inRun && runSeedStr) ? runSeedStr : "—",
+      device: window.innerWidth + "×" + window.innerHeight };
+  }
+  function fbEntry() {
+    var c = fbContext();
+    return { id: Date.now() + "-" + Math.floor(Math.random() * 1e6),
+      at: new Date().toISOString(), cat: fbCat,
+      text: fbEl("fbtext").value.trim(), rating: fbRating || null,
+      version: c.version, wave: c.wave, level: c.level, weapon: c.weapon,
+      build: c.build, seed: c.seed, device: c.device };
+  }
+  function fbTextOf(e) {
+    return ["【玩家反馈】" + e.cat,
+      "一句话：" + (e.text || "（没写）"),
+      "满意度：" + (e.rating ? e.rating + "/5" : "未评"),
+      "版本：" + e.version + "｜波次：" + e.wave + "｜等级：" + e.level,
+      "武器：" + e.weapon,
+      "构筑：" + e.build,
+      "种子：" + e.seed + "｜设备：" + e.device].join("\n");
+  }
+  function fbGithubUrl(e) {
+    var title = "[反馈][" + e.cat + "] " + (e.text || "玩家反馈").slice(0, 60);
+    var body = fbTextOf(e) + "\n\n（由游戏内反馈面板预填，点 Submit 发出）";
+    return "https://github.com/hyb-www2026/muse/issues/new?title=" +
+      encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
+  }
+  function fbLoad() {
+    try { var a = JSON.parse(localStorage.getItem(FB_KEY) || "[]");
+      return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function fbStore(list) {
+    try { localStorage.setItem(FB_KEY, JSON.stringify(list.slice(0, 50))); return true; }
+    catch (e) { return false; }
+  }
+  function fbMsg(t) { fbEl("fbmsg").textContent = t; }
+  function fbValid(e) {
+    if (!e.text && !e.rating) { fbMsg("先写一句话，或者选个满意度，再发。"); return false; }
+    return true;
+  }
+  function fbSaveEntry(e) {
+    var list = fbLoad(); list.unshift(e);
+    var ok = fbStore(list); fbRenderList(); return ok;
+  }
+  function fbRenderList() {
+    var list = fbLoad(), box = fbEl("fblist");
+    if (!list.length) { box.innerHTML = '<p class="fbempty">还没有保存过。写好后点「保存到本机」，或直接复制发给 funana。</p>'; return; }
+    box.innerHTML = list.map(function (e) {
+      return '<div class="fbitem"><div class="fbmain"><b>【' + escHtml(e.cat) + '】' +
+        escHtml(e.text || "（没写）") + '</b><p>' +
+        (e.rating ? "满意度 " + e.rating + "/5 · " : "") +
+        escHtml(e.version) + " · 波次 " + escHtml(String(e.wave)) +
+        " · Lv." + escHtml(String(e.level)) + " · " + escHtml(e.weapon) +
+        " · 种子 " + escHtml(e.seed) + '</p></div>' +
+        '<div class="fbbtns"><button type="button" data-fbcopy="' + escHtml(e.id) + '">复制</button>' +
+        '<button type="button" data-fbdel="' + escHtml(e.id) + '">删除</button></div></div>';
+    }).join("");
+    box.querySelectorAll("[data-fbdel]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        fbStore(fbLoad().filter(function (e) { return e.id !== b.getAttribute("data-fbdel"); }));
+        fbRenderList(); fbMsg("已删除这条反馈。");
+      });
+    });
+    box.querySelectorAll("[data-fbcopy]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var e = fbLoad().filter(function (x) { return x.id === b.getAttribute("data-fbcopy"); })[0];
+        if (e) fbCopyText(fbTextOf(e));
+      });
+    });
+  }
+  function fbCopyText(text) {
+    var ta = fbEl("fbcopytext"); ta.value = text;
+    function done(ok) {
+      if (ok) { ta.style.display = "none"; fbMsg("已复制！把这段文本发给 funana 就行。"); }
+      else { ta.style.display = "block"; ta.focus(); ta.select();
+        fbMsg("复制被浏览器拦了，下面文本框里长按手动复制，再发给 funana。"); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () {
+        ta.style.display = "block"; ta.focus(); ta.select();
+        var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+        done(ok);
+      });
+    } else {
+      ta.style.display = "block"; ta.focus(); ta.select();
+      var ok2 = false; try { ok2 = document.execCommand("copy"); } catch (e) {}
+      done(ok2);
+    }
+  }
+  /* 分类 / 满意度按钮 */
+  FB_CATS.forEach(function (cat) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "fbcat" + (cat === fbCat ? " sel" : "");
+    b.textContent = cat; b.setAttribute("data-fbcat", cat);
+    b.addEventListener("click", function () {
+      fbCat = cat;
+      fbEl("fbcats").querySelectorAll(".fbcat").forEach(function (x) {
+        x.classList.toggle("sel", x.getAttribute("data-fbcat") === cat);
+      });
+    });
+    fbEl("fbcats").appendChild(b);
+  });
+  [1, 2, 3, 4, 5].forEach(function (n) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "fbstar"; b.textContent = n + " 分";
+    b.setAttribute("data-fbstar", String(n));
+    b.setAttribute("aria-label", "满意度 " + n + " 分");
+    b.addEventListener("click", function () {
+      fbRating = fbRating === n ? 0 : n;
+      fbEl("fbrating").querySelectorAll(".fbstar").forEach(function (x) {
+        x.classList.toggle("sel", Number(x.getAttribute("data-fbstar")) <= fbRating && fbRating > 0);
+      });
+    });
+    fbEl("fbrating").appendChild(b);
+  });
+  function openFeedback() {
+    var c = fbContext();
+    fbEl("fbcontext").textContent = "自动附带：版本 " + c.version + "｜波次 " + c.wave +
+      "｜等级 " + c.level + "｜武器 " + c.weapon + "｜种子 " + c.seed + "｜设备 " + c.device;
+    fbMsg(""); fbEl("fbcopytext").style.display = "none";
+    fbRenderList();
+    fbEl("feedbackpanel").classList.add("open");
+    var sheet = fbEl("feedbackpanel").querySelector(".fbsheet");
+    if (sheet) sheet.scrollTop = 0;
+  }
+  function closeFeedback() { fbEl("feedbackpanel").classList.remove("open"); }
+  fbEl("homefeedbackbtn").addEventListener("click", openFeedback);
+  fbEl("pausefeedbackbtn").addEventListener("click", openFeedback);
+  fbEl("fbclose").addEventListener("click", closeFeedback);
+  fbEl("feedbackpanel").addEventListener("click", function (ev) {
+    if (ev.target === this) closeFeedback();
+  });
+  /* 面板内按键不进游戏输入（空格/方向键打字、P/Esc 不误恢复战斗） */
+  fbEl("feedbackpanel").addEventListener("keydown", function (ev) {
+    ev.stopPropagation();
+    if (ev.key === "Escape") closeFeedback();
+  });
+  fbEl("feedbackpanel").addEventListener("keyup", function (ev) { ev.stopPropagation(); });
+  fbEl("fbcopy").addEventListener("click", function () {
+    var e = fbEntry(); if (!fbValid(e)) return;
+    fbSaveEntry(e); fbCopyText(fbTextOf(e));
+  });
+  fbEl("fbsave").addEventListener("click", function () {
+    var e = fbEntry(); if (!fbValid(e)) return;
+    fbMsg(fbSaveEntry(e) ? "已保存到本机列表。想让 funana 看到，复制后发给他。" :
+      "本机保存失败（浏览器拦了存储），请直接复制发给 funana。");
+  });
+  fbEl("fbgithub").addEventListener("click", function () {
+    var e = fbEntry(); if (!fbValid(e)) return;
+    fbSaveEntry(e);
+    var win = window.open(fbGithubUrl(e), "_blank", "noopener");
+    if (win) fbMsg("已打开 GitHub 预填页：登录后点 Submit 才算发出（公开 Issue）。");
+    else { fbCopyText(fbTextOf(e));
+      fbMsg("没能打开 GitHub（可能被浏览器拦了），已改为复制反馈，发给 funana 即可。"); }
+  });
+  window.__fbGithubUrl = fbGithubUrl;
+  window.__fbEntry = fbEntry;
+  window.openFeedback = openFeedback;
+  window.closeFeedback = closeFeedback;
+})();
 </script>
 </body>
 </html>

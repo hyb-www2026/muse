@@ -5923,7 +5923,7 @@ function atkRateMul() {
     (roleId === "grinder" ? 1 + 0.015 * grindStacks : 1) *
     (S && S.swiftStep > 0 && player.moving ? 1 + 0.10 * S.swiftStep : 1) * /* 疾风步：移动中攻速 */
     (1 + tempBuffs.rate) * (dodgeBuffT > 0 ? Math.pow(1.35, lawN("shiftlaw")) : 1) * (player.moving ? Math.pow(0.9, lawN("nap")) : 1) * /* v49 错峰/午睡 */ (1) * /* 商店临时增益 */
-    (1 + linkState().rate) * (debuffOn("overtime") ? 0.72 : 1); /* v27 低电量暴走攻速；v56 加班攻速降 */
+    (1 + linkState().rate) * (debuffOn("overtime") ? 0.62 : 1); /* v27 低电量暴走攻速；v59 加班攻速 -38% */
 }
 function lawN(id) { return laws.filter(function (x) { return x === id; }).length; }
 function lawById(id) { return LAWS.filter(function (x) { return x.id === id; })[0]; }
@@ -5992,7 +5992,7 @@ function goldMulNow() {
     Math.pow(0.9, lawN("tiaoxiu")) * /* 《调休制度》金币 -10% */
     (roleId === "intern" ? 1.3 : 1) * pactCfg().gold * (fieldTrait ? fieldTrait.gold : 1) *
     Math.pow(0.8, lawN("layoff")) * Math.pow(0.9, lawN("minuteslaw")) * (runMods ? runMods.goldMulNext : 1) *
-    (debuffOn("salarycut") ? 0.5 : 1); /* 实习生/试炼契约/场地词条/裁员增效/摸鱼休息金币修正；v56 降薪 */
+    (debuffOn("salarycut") ? 0.35 : 1); /* 实习生/试炼契约/场地词条/裁员增效/摸鱼休息金币修正；v59 降薪 -65% */
 }
 function spawnMulNow() { return Math.pow(1.3, lawN("doublepay")) * Math.pow(1.35, lawN("team")) * Math.pow(1.35, lawN("layoff")) * diffCfg().spawn * (currentDoor ? 1.2 : 1) *
   (hasCurio("mechkb") ? 1.15 : 1) * (runMods ? runMods.spawnMulNext : 1); } /* 摸鱼休息下波怪量修正 */ /* 机械键盘噪音引怪/裁员增效怪量+35%（v29 真生效：上限+间隔+批量三处都吃） */
@@ -6169,6 +6169,16 @@ var bossZones = []; /* v36 Boss 需求堆危险区：公文包砸完留下的持
 var bossLog40 = []; /* v40 Boss 技能触发日志（探针/调试核查真触发） */
 var bossOnly = false, bossSetup = false, bossPreset = "mid"; /* v55 只打 Boss：直达甲方三阶段，裸装/中等构筑预设 */
 var bossLogT0 = 0;
+/* v60 公平封顶：冲刺连段+落点震环算同一招式窗口，窗口内总伤害 ≤35% 满血。
+   速度/段数/密度全保留（压迫感不变），只是同一窗口连吃多段不再融化满血；
+   震环弹带窗口引用，链结束/转阶段后迟到的震环弹仍按原窗口封顶。 */
+var dashWin60 = null, dashWinLast60 = null;
+function openDashWin60() {
+  dashWin60 = { dealt: 0, cap: Math.max(1, Math.round(player.maxhp * 0.35)),
+    hits: 0, capped: 0, startedAt: playTime };
+  dashWinLast60 = dashWin60;
+  return dashWin60;
+}
 var BOSS_MOVE_NAMES = { intro: "登场", tap: "常驻点射", aimed: "点名连射", fan: "扇形弹幕",
   fan2: "扇形第二波", ring: "偶数环封走位", ring2: "第二环错位", dash: "冲刺贴脸",
   dashring: "冲刺落点震环", spiral: "螺旋弹幕", summon: "召唤护卫/分身", case: "砸公文包",
@@ -6179,7 +6189,12 @@ var BOSS_MOVE_NAMES = { intro: "登场", tap: "常驻点射", aimed: "点名连�
   demand: "无理要求", demand_ok: "无理要求·完成", demand_fail: "无理要求·超时惩罚",
   reviseheal: "改需求回血读条", reviseinterrupt: "改需求被打断", reviseheal_done: "改需求回血成功",
   debuff: "负面状态", debuff_overtime: "加班·攻速降", debuff_salarycut: "降薪·金币掉",
-  debuff_scapegoat: "背锅·替怪承伤" };
+  debuff_scapegoat: "背锅·替怪承伤",
+  lasereye: "激光眼横扫", recall: "弹幕滞留", recall_return: "弹幕回收",
+  bagchase: "拿包追你", bagslash: "公文包斩击", bagvariant: "变招追打",
+  fan3: "扇形第三波", ring3: "第三环封位", case2: "砸包追砸", lane2: "车道斜十字",
+  papers2: "需求单第二发", recall2: "滞留第二撒", spiralflip: "螺旋反转",
+  dashfeint: "冲刺假动作", bagfeint: "拿包假动作" }; /* v57 三新招 + v59 全招变招 */
 /* v55 逐招触发日志：t 为甲方登场后秒数，带中文招名，探针/结算共用 */
 function bossLog(move, phase, extra) {
   if (move === "intro") bossLogT0 = playTime;
@@ -6205,14 +6220,17 @@ function bossSkillSummaryText() {
   return parts.length ? parts.join(" · ") : "尚无招式触发记录";
 }
 var bossLock = null; /* v37 需求锁定区：甲方划的工位圈，出圈持续扣血，强行控制走位 */
+var bossFx57 = []; /* v57 斩击弧等短命特效 {kind,x,y,angle,r,t,dur} */
+var destroyedRects57 = []; /* v57 被激光/砸毁的掩体残骸：盖住地面缓存里的旧柜子 */
+var laserScorch58 = []; /* v58 激光焦痕采样 {x,y,a}：扫过地面留焦黑扇区，整房持续可见 */
 /* v56 甲方负面状态 + 无理要求：debuff 有图标倒计时；要求限时完成否则惩罚 */
 var clientDebuffs = {}; /* overtime/salarycut/scapegoat -> {t,max,acc} */
 var bossDemand = null;  /* {kind:circle|guards|ceasefire,t,max,prog,need,x,y,r,ids} */
 var demandCycle56 = 0, debuffCycle56 = 0, clientScore56 = 0, demandCd56 = 0; /* 甲方满意度：完成要求+1 超时-1 */
 var DEBUFF_DEFS56 = {
-  overtime:  { icon: "⏰", name: "加班", desc: "攻速 -28%", dur: 8 },
-  salarycut: { icon: "💸", name: "降薪", desc: "金币掉落 -50%", dur: 9 },
-  scapegoat: { icon: "🍳", name: "背锅", desc: "替怪承伤 15%", dur: 7 }
+  overtime:  { icon: "⏰", name: "加班", desc: "攻速 -38%", dur: 10 },
+  salarycut: { icon: "💸", name: "降薪", desc: "金币掉落 -65%", dur: 11 },
+  scapegoat: { icon: "🍳", name: "背锅", desc: "替怪承伤 22%", dur: 9 }
 };
 function debuffOn(id) { return !!(clientDebuffs[id] && clientDebuffs[id].t > 0); }
 function applyClientDebuff(id, phase) {
@@ -6221,7 +6239,7 @@ function applyClientDebuff(id, phase) {
   bossLog("debuff_" + id, phase || (bossRef ? bossRef.bossPhase || 1 : 1));
   floater(player.x, player.y - 62, def.icon + def.name + "！", "#ff8fa8", 20);
   if (id === "salarycut") { /* 降薪当场掉金币 */
-    var drop56 = Math.min(gold, Math.max(8, Math.round(gold * 0.12)));
+    var drop56 = Math.min(gold, Math.max(12, Math.round(gold * 0.18))); /* v59 降薪当场掉更多 */
     if (drop56 > 0) { gold -= drop56; floater(player.x, player.y - 40, "💸-" + drop56, "#ffd166", 17); lastHud = ""; updateHUD(); }
   }
   renderDebuffBar(); beep(170, 0.3, "sawtooth", 0.07, -60); vibrate(25);
@@ -8697,7 +8715,7 @@ function damageMapProp(pr, dmg) {
   } else if (pr.kind === "bossprop") {
     pr.dead = true;
     propCredit = { name: pr.sub === "coffee" ? "咖啡机" : "需求打印机", t: playTime };
-    floater(pr.x, pr.y - 54, (pr.sub === "coffee" ? "咖啡机爆了！滚烫咖啡泼全场" : "需求打印机爆了！需求单炸开"),
+    floater(pr.x, pr.y - 54, (pr.sub === "coffee" ? "💥咖啡机爆了" : "💥打印机爆了"),
       "#ffd166", 19);
     burst(pr.x, pr.y, "#e8a33c", 48, 360);
     burst(pr.x, pr.y, "#f4e9cb", 26, 280);
@@ -8904,6 +8922,7 @@ function enterRoom(r, themeId) {
   enemies = []; projectiles = []; eprojectiles = []; peels = []; portals = []; coins = []; xpOrbs = []; pendingShots = [];
   strikes = []; hazardCd = 0; strikeTimer = 1.8;
   bossZones = []; bossLock = null; disabledMod = null; clearClientState56(); dodgeCd = 0; dodgeT = 0;
+  bossFx57 = []; destroyedRects57 = []; laserScorch58 = []; /* v57/v58 新房清残骸/焦痕/斩击特效 */
   mechZones = []; chairHitSet = {};
   if (theme.id === "boss") blanks = Math.max(blanks, 1); /* 进 Boss 战至少带一发清弹 */
   bossRef = null; winTimer = -1;
@@ -9078,7 +9097,7 @@ var ENEMY_BEHAVIOR = [
   ["gravity", "惩罚站桩拉扯", "工位黑洞怪周期预警后把你和周围怪一起吸向它——预警时往外跑/翻滚脱离，吸力里怪也聚团正好范围收割；亡语：死了内爆再吸一次。"],
   ["barrage", "小Boss超级弹幕", "弹幕主管是小Boss：螺旋弹幕+环形封走位，血低于 35% 狂暴加密，亡语全屏环形弹。翻滚穿越、清弹兜底，杀它掉印泥+链芯。"],
   ["cooler", "惩罚不管奶妈", "饮水机怪站桩给周围怪回血，自己没挨打还会回血——优先打它，不然怪越打越多血。"],
-  ["boss", "惩罚站桩贪输出", "甲方爸爸三阶段：一阶段提需求教学（无理要求限时站圈/杀乙方护卫/停火+扇形/环/点名认招），二阶段改需求施压（改需求回血读条可集火打断、加班/降薪/背锅 debuff、朝令夕改倒序链、副总助阵），三阶段验收终考（截止线车道+需求锁定+砸场子+全招重组）。无理要求三型轮换（站验收圈/杀乙方护卫/停火），超时上加班（攻速-28%）/降薪（金币-50%并掉金）/背锅（替怪承伤15%）之一并点名，完成回血+空窗，满意度影响三阶段开场；改需求回血读条3.2秒集火4%血量打断、成功回6%；自击狙逼动+偶数环封走位同场，转阶段清弹，调度不连发同一招，场地逐层加压（需求堆→砸掩体→三阶段点燃文件柜+截止线车道）。超时/站桩必被惩罚，走位+完成要求给输出空窗；翻滚无敌帧穿越弹幕、清弹兜底、文件柜挡弹。每招都有预警——活着才有输出。"]
+  ["boss", "惩罚站桩贪输出", "甲方爸爸三阶段（v60 全招升级连招版+冲刺窗口封顶，激光眼保持 v58）：一阶段提需求（无理要求限时站圈/杀3乙方护卫/停火+扇形三波/偶数环/点名认招），二阶段改需求施压（改需求回血读条2.6秒回8.5%、集火3.4%血量打断、加班攻速-38%/降薪金币-65%并掉金/背锅替怪承伤22%可双叠、朝令夕改倒序链7秒一轮、禁用模块11秒、副总助阵），三阶段验收终考（截止线双车道与倒序交替、需求锁定小圈、砸双柜、需求单全叠、全招连招双叠不给喘息）。无理要求三型轮换，超时上 debuff+点名+砸包，完成回血+短空窗，满意度影响三阶段开场；招与招衔接压到半秒内、预警期有点名同场、冲刺/拿包有随机假动作骗闪避、螺旋中途反转、跑出斩圈三变招随机（冲刺斩/掷包/震环）。单招不秒满血，大斩约三成血，冲刺连段+落点震环同一窗口总伤害封顶约三成半满血（v60），晚交闪避无敌帧可躲；每招都有预警剪影/红圈/实线信号。激光眼（二阶段起）扇区先亮0.9秒后极快横扫，横扫真毁文件柜/打印机/咖啡机留残骸焦痕、打死小怪重创精英；弹幕滞留回收：￥弹射出停在空中缓慢漂移压迫、闪烁后加速飞回甲方，三阶段第二撒与回收同场；拿包追你：甲方举包快追（明显快于常速，急变向能晃他，追中可能急停假动作），巨大红圈（半径322）是斩击范围，等红圈边缘变实线再滚。翻滚穿越弹幕、清弹兜底、文件柜挡弹但会被砸/被激光切。活着才有输出。"]
 ];
 /* 主题对敌人的修正：带火更快更疼、冰原更慢更耐打、精英全面加强但金币翻倍 */
 var THEME_ENEMY = {
@@ -9163,6 +9182,7 @@ function spawnEnemy(type, posOverride, forceElite) {
     speech: Math.random() < (enemies.length > 18 ? 0.08 : 0.3) ? t.quips[irand(0, t.quips.length - 1)] : "", speechT: rand(1.2, 1.9),
     wob: rand(0, 6.28), bossT: 1.6, bossPhase: 1, citeT: 7.5, citePending: null, windup: null, lastBossMove: "",
     aimedLeft: 0, aimedT: 0, tapT: 2.2, delayed: [], comboNext: "", enrageT: 0,
+    laser57: null, bag57: null, cd57: {}, recallT57: 0, laserStats57: null, /* v57 三新招状态 */
     strafeT: 0, strafeSign: 1, deputy: false,
     escapeT: 13, wanderA: rand(0, 6.283), stolen: 0, fleeing: false,
     meetCd: rand(2.6, 4.2), meetT: 0, meetDmg: 0, buffT: 0, eventElite: false,
@@ -9201,14 +9221,14 @@ function spawnEnemy(type, posOverride, forceElite) {
     e.name = (endless && bRound > 1 ? "强化版" : "") + e.bossName31;
     var bn0 = document.querySelector("#bossbar .bname");
     if (bn0) bn0.textContent = e.name + (endless ? " · 无尽第 " + endlessLevel() + " 波" : "");
-    e.moveQueue = ["demand", "aimed", "fan", "lockzone", "case", "summon", "smash", "ring", "dash", "lane"]; /* v56 P1 提需求教学 */
+    e.moveQueue = ["demand", "recall", "aimed", "fan", "bagchase", "debuff", "lockzone", "case", "summon", "smash", "ring", "dash", "lane"]; /* v59 P1 认招队列含 debuff，激光眼二阶段登场 */
     bossLog40.length = 0; bossLog("intro", 1);
     e.speech = e.bossVariant === "director" ? "方案重做！今晚汇报！" : e.bossVariant === "chairman" ? "这点业绩，也配下班？" : "需求来了！都给我改！";
     e.speechT = 2.3;
     particles.push({ ring: true, x: p.x, y: p.y, r: 14, maxR: 250, t: 0, life: 0.62, color: "#8e3324", vx: 0, vy: 0 });
     particles.push({ ring: true, x: p.x, y: p.y, r: 8, maxR: 165, t: 0, life: 0.5, color: "#2b1e12", vx: 0, vy: 0 });
     burst(p.x, p.y + 30, "#2b1e12", 34, 330);
-    banner(e.bossName31 + "登场！一阶段·提需求", "甲方先提无理要求认招：限时站圈/杀乙方护卫/停火，超时扣钱上 debuff。点名/砸包/砸柜/需求锁定全招齐上，站桩必死——翻滚穿越弹幕，文件柜能挡弹但会被砸" + (e.bossVariant === "director" ? "；总监召唤和引用都更勤" : e.bossVariant === "chairman" ? "；董事长弹幕更密、砸得更疼" : ""));
+    banner("⚠甲方登场！", ""); /* v59 战斗内只图标+短句，详情在图鉴 */
     feedback("large", p.x, p.y, "#ff7a59", { parts: 0 }); /* Boss 登场 large */
     /* v37 登场演出：压暗黑边+大字台词+震屏，Boss 出招前先给足压迫感 */
     var bi = $("bossintro");
@@ -9406,20 +9426,20 @@ function damageEnemy(e, dmg, opts) {
   var armor37 = (e.type === "boss" ? 2 : e.type === "tank" ? 5 : e.type === "helmet" ? 4 : 0) + /* v44 Boss 固定减伤 4→2，小额多段构筑不被吃掉 */
     (e.elite ? 3 : 0) + (e.deputy ? 3 : 0);
   var total = (dmg * pctMul37 + flat37) * critMul * bookMul * (15 / (15 + armor37));
-  /* v56 改需求回血读条：读条期间打够 4% 最大血量即打断（公平可打断，不靠控制技能） */
+  /* v59 改需求回血读条：2.6 秒读完回 8.5%，期间打够 3.4% 最大血量即打断（公平可打断） */
   if (e.type === "boss" && e.reviseT > 0) {
     e.reviseDmg = (e.reviseDmg || 0) + total;
-    if (e.reviseDmg >= e.maxhp * 0.04) {
-      e.reviseT = 0; e.reviseDmg = 0; e.windowT = Math.max(e.windowT || 0, 1.4);
+    if (e.reviseDmg >= e.maxhp * 0.034) {
+      e.reviseT = 0; e.reviseDmg = 0; e.windowT = Math.max(e.windowT || 0, 1.0);
       bossLog("reviseinterrupt", e.bossPhase || 1);
       e.speech = "别打断我改需求！"; e.speechT = 1.6;
       floater(e.x, e.y - e.r - 36, "✅打断！", "#5eead4", 20);
       beep(980, 0.2, "triangle", 0.07, 300); vibrate(20);
     }
   }
-  /* v56 背锅：你打怪的伤害 15% 转到自己身上（节流结算，见 updateClient56） */
+  /* v59 背锅：你打怪的伤害 22% 转到自己身上（节流结算，见 updateClient56） */
   if (e.type !== "boss" && debuffOn("scapegoat") && !opts.noScapegoat56)
-    clientDebuffs.scapegoat.acc = Math.min(30, (clientDebuffs.scapegoat.acc || 0) + total * 0.15);
+    clientDebuffs.scapegoat.acc = Math.min(42, (clientDebuffs.scapegoat.acc || 0) + total * 0.22); /* v59 背锅 22% */
   if (total > highlights.maxHit) highlights.maxHit = total; /* 高光：最大单发 */
   e.hp -= total; waveDamage += total; e.flash = reduceFlash ? 0.045 : 0.08; e.squash = 0.3; e.lastHitT = 0; /* v45 怪受击闪白缩短 */
   if (training.active) trainingNoteDamage(e, total, crit); /* v32 练功房统计（仅计假人） */
@@ -9660,10 +9680,10 @@ function killEnemy(e) {
   noteComboKill(e); /* 武器进化：联动击杀计数 */
   if (e.deputy && bossRef && bossRef.hp > 0) { /* v36 双 Boss：一死另一狂暴 */
     bossLog("enrage", bossRef.bossPhase || 2);
-    bossRef.enrageT = 7;
-    bossRef.bossT = Math.min(bossRef.bossT, 0.35);
+    bossRef.enrageT = 9; /* v59 狂暴 9 秒 */
+    bossRef.bossT = Math.min(bossRef.bossT, 0.25);
     bossRef.speech = "你敢动我的人？！今晚别想下班！"; bossRef.speechT = 2.4;
-    banner("副总倒了，甲方狂暴！", "7 秒内连招间隔大缩、移动加速——翻滚和清弹留给现在");
+    banner("💢甲方狂暴！", ""); /* v59 战斗内只图标+短句 */
     showStreak("甲方狂暴！");
     feedback("large", bossRef.x, bossRef.y, "#a83a26", { parts: 0 });
     burst(bossRef.x, bossRef.y, "#a83a26", 44, 340);
@@ -10692,7 +10712,7 @@ function tryRefill() {
   beep(880, 0.2, "triangle", 0.07, 330);
   renderBuild(); updateHUD();
 }
-function hurtPlayer(dmg, fromX, fromY, source) {
+function hurtPlayer(dmg, fromX, fromY, source, win60) {
   if (training.active) return 0; /* v32 练功房不掉血 */
   if (player.invuln > 0 || state !== "playing") return 0;
   /* v38 替身工牌：吃下整次伤害并爆炸清弹，锅也让它背（不打断你） */
@@ -10733,6 +10753,16 @@ function hurtPlayer(dmg, fromX, fromY, source) {
   if (S && S.thorns > 0) dmg *= Math.pow(0.92, S.thorns);
   dmg = Math.max(1, Math.round(dmg));
   dmg = Math.max(1, Math.round(dmg * dmParryCheck(dmg))); /* v53 格挡反击：重击只剩 30% */
+  if (win60) { /* v60 冲刺窗口封顶：同一窗口累计 ≤35% 满血，超额部分不扣（给短无敌防连蹭） */
+    var winLeft60 = win60.cap - win60.dealt;
+    if (winLeft60 <= 0) {
+      win60.capped++;
+      player.invuln = Math.max(player.invuln, 0.35); lastHurtPlayT = playTime;
+      return 0;
+    }
+    if (dmg > winLeft60) { win60.capped++; dmg = winLeft60; }
+    win60.dealt += dmg; win60.hits++;
+  }
   lastHitSource = source || lastHitSource || "未知伤害"; lastHitDmg = dmg;
   if (dmMoveShield > 0) { /* v54 移动维持护盾先挡（停步就没了，所以先花它） */
     var msAbs = Math.min(dmMoveShield, dmg);
@@ -11535,8 +11565,9 @@ function update(dt) {
       if (pt.guard && spawnedE) { /* v37 精英护卫/需求单分身：血厚攻高，是真威胁不是凑数 */
         spawnedE.name = pt.guard === "乙方护卫" ? "乙方护卫" : pt.guard === "护卫" ? "乙方护卫" : "需求单分身";
         if (pt.demandGuard) spawnedE.demandGuard56 = true; /* v56 无理要求击杀目标 */
-        spawnedE.hp = spawnedE.maxhp = Math.round(spawnedE.hp * (pt.guard === "护卫" ? 2.1 : 1.7));
-        spawnedE.dmg += pt.guard === "护卫" ? 4 : 3;
+        spawnedE.hp = spawnedE.maxhp = Math.round(spawnedE.hp * (pt.guard === "护卫" ? 2.3 : 1.95)); /* v59 护卫更肉 */
+        spawnedE.dmg += pt.guard === "护卫" ? 6 : 5;
+        spawnedE.speed *= 1.18; spawnedE.shootCd = Math.min(spawnedE.shootCd, 0.7); /* v59 护卫更快、出手更早 */
         spawnedE.r *= 1.1; spawnedE.baseR = spawnedE.r;
         spawnedE.speech = pt.guard === "分身" ? "需求单来了，改！" : "甲方我护着！乙方的命也是命！";
         spawnedE.speechT = 1.8;
@@ -11544,8 +11575,8 @@ function update(dt) {
       }
       if (pt.deputy && spawnedE) { /* v36 副总：精英加班牛强化版，Boss 的右手 */
         spawnedE.deputy = true; spawnedE.name = "副总";
-        spawnedE.hp = spawnedE.maxhp = Math.round(spawnedE.hp * 1.7);
-        spawnedE.r *= 1.12; spawnedE.baseR = spawnedE.r; spawnedE.dmg += 3;
+        spawnedE.hp = spawnedE.maxhp = Math.round(spawnedE.hp * 2.0); /* v59 副总更肉更疼更快 */
+        spawnedE.r *= 1.12; spawnedE.baseR = spawnedE.r; spawnedE.dmg += 5; spawnedE.speed *= 1.15;
         spawnedE.speech = "甲方的事就是我的事！"; spawnedE.speechT = 2.2;
         floater(spawnedE.x, spawnedE.y - spawnedE.r - 26, "副总来了！", "#ff8fa8", 18);
       }
@@ -11686,11 +11717,11 @@ function update(dt) {
     bossLock.t -= dt; bossLock.tick -= dt;
     if (bossLock.t <= 0) bossLock = null;
     else if (bossLock.tick <= 0 && dist2(player.x, player.y, bossLock.x, bossLock.y) > bossLock.r * bossLock.r) {
-      bossLock.tick = 0.6;
+      bossLock.tick = 0.5; /* v59 出圈扣血更勤更疼 */
       if (player.invuln <= 0 && !training.active) {
-        lastHitSource = "离开需求锁定区"; lastHitDmg = 7; lastHurtPlayT = playTime;
-        player.hp -= 7; /* v41 */ hitFlash = Math.max(hitFlash, 0.12); waveHurt++;
-        floater(player.x, player.y - 30, "回圈里改需求！-7", "#ffd166", 15);
+        lastHitSource = "离开需求锁定区"; lastHitDmg = 8; lastHurtPlayT = playTime;
+        player.hp -= 8; hitFlash = Math.max(hitFlash, 0.12); waveHurt++;
+        floater(player.x, player.y - 30, "🔒出圈-8", "#ffd166", 15);
         beep(520, 0.09, "square", 0.035, -160);
         updateHUD();
         if (player.hp <= 0 && !tryHelmetSave()) { player.hp = 0; endRun(false); return; }
@@ -11705,11 +11736,11 @@ function update(dt) {
     bz.t -= dt; bz.tick -= dt;
     if (bz.t <= 0) { bossZones.splice(bzi, 1); continue; }
     if (bz.tick <= 0 && dist2(player.x, player.y, bz.x, bz.y) < bz.r * bz.r) {
-      bz.tick = 0.55;
+      bz.tick = 0.5; /* v59 需求堆扎脚更勤更疼 */
       if (player.invuln <= 0 && !training.active) {
-        lastHitSource = "甲方的需求堆"; lastHitDmg = 8; lastHurtPlayT = playTime;
-        player.hp -= 8; /* v41 */ hitFlash = Math.max(hitFlash, 0.12); waveHurt++;
-        floater(player.x, player.y - 26, "需求堆扎脚 -8", "#ff8fa8", 14);
+        lastHitSource = "甲方的需求堆"; lastHitDmg = 9; lastHurtPlayT = playTime;
+        player.hp -= 9; hitFlash = Math.max(hitFlash, 0.12); waveHurt++;
+        floater(player.x, player.y - 26, "需求堆-9", "#ff8fa8", 14);
         burst(player.x, player.y, "#a83a26", 7, 130);
         beep(300, 0.09, "sawtooth", 0.03, -90);
         updateHUD();
@@ -11759,7 +11790,7 @@ function update(dt) {
         var along = ldx * Math.cos(st.angle) + ldy * Math.sin(st.angle);
         var across = Math.abs(-ldx * Math.sin(st.angle) + ldy * Math.cos(st.angle));
         if (along > -10 && along < st.len && across < st.wid / 2)
-          hurtPlayer(19, st.x, st.y, "甲方的需求车道") /* v41 */;
+          hurtPlayer(23, st.x, st.y, "甲方的需求车道"); /* v59 车道更疼（<三成） */
         continue;
       }
       if (st.kind === "smash") { /* v37 砸掩体：文件柜被砸毁，掩体永久消失（本波），原地留需求堆 */
@@ -11770,19 +11801,25 @@ function update(dt) {
         beep(80, 0.45, "sawtooth", 0.09, -30);
         vibrate(35);
         var obsIdx = obstacles.indexOf(st.obsRef);
-        if (obsIdx >= 0) { obstacles.splice(obsIdx, 1); obstacleRectCache = null; }
-        floater(st.x, st.y - 46, "文件柜被砸了！掩体没了！", "#ff8fa8", 18);
-        if (dist2(player.x, player.y, st.x, st.y) < st.r * st.r) hurtPlayer(19, st.x, st.y - 40, "甲方砸场子") /* v41 */;
-        bossZones.push({ x: st.x, y: st.y, r: 88, t: 5, tick: 0 });
-        if (bossZones.length > 6) bossZones.shift();
+        if (obsIdx >= 0) { destroyedRects57.push(obstacleRects()[obsIdx]); obstacles.splice(obsIdx, 1); obstacleRectCache = null; } /* v57 残骸盖缓存 */
+        floater(st.x, st.y - 46, "💥掩体没了！", "#ff8fa8", 18);
+        if (dist2(player.x, player.y, st.x, st.y) < st.r * st.r) hurtPlayer(24, st.x, st.y - 40, "甲方砸场子"); /* v59 砸柜更疼 */
+        for (var smi59 = 0; smi59 < 10; smi59++) { /* v59 砸柜飞溅环：缺口对玩家，站原地安全、乱跑撞弹 */
+          var sma59 = Math.atan2(player.y - st.y, player.x - st.x) + (smi59 + 0.5) * 6.283 / 10;
+          eprojectiles.push({ x: st.x, y: st.y, vx: Math.cos(sma59) * 258 * ebulletMul(),
+            vy: Math.sin(sma59) * 258 * ebulletMul(), r: 8, dmg: 12, life: 2.6,
+            source: "甲方砸柜飞溅", text: "" });
+        }
+        bossZones.push({ x: st.x, y: st.y, r: 102, t: 6.5, tick: 0 });
+        if (bossZones.length > 8) bossZones.shift();
         continue;
       }
       if (st.kind === "propboom") { /* v49 甲方砸爆场景道具：爆炸+环形弹 */
         if (st.propRef && !st.propRef.dead) damageMapProp(st.propRef, 9999);
-        for (var pbi49 = 0; pbi49 < 12; pbi49++) {
-          var pba49 = pbi49 * 6.283 / 12;
-          eprojectiles.push({ x: st.x, y: st.y, vx: Math.cos(pba49) * 240 * ebulletMul(),
-            vy: Math.sin(pba49) * 240 * ebulletMul(), r: 8, dmg: 13, life: 3,
+        for (var pbi49 = 0; pbi49 < 18; pbi49++) { /* v59 砸爆飞溅更密更快 */
+          var pba49 = (pbi49 + 0.5) * 6.283 / 18;
+          eprojectiles.push({ x: st.x, y: st.y, vx: Math.cos(pba49) * 292 * ebulletMul(),
+            vy: Math.sin(pba49) * 292 * ebulletMul(), r: 8, dmg: 14, life: 3,
             source: "甲方砸爆场景道具的飞溅", text: "" });
         }
         continue;
@@ -11793,11 +11830,11 @@ function update(dt) {
         particles.push({ ring: true, x: st.x, y: st.y, r: 10, maxR: st.r, t: 0, life: 0.34, color: "#a83a26", vx: 0, vy: 0 });
         feedback("medium", st.x, st.y, "#a83a26");
         beep(110, 0.34, "sawtooth", 0.08, -60);
-        floater(st.x, st.y - 34, "需求砸下来了！", "#ff8fa8", 17);
-        if (dist2(player.x, player.y, st.x, st.y) < st.r * st.r) hurtPlayer(19, st.x, st.y - 40, "甲方的公文包") /* v41 */;
-        /* v36 砸完留需求堆：持续危险区压缩安全区，站里面持续扎脚 */
-        bossZones.push({ x: st.x, y: st.y, r: 74, t: 4.5, tick: 0 });
-        if (bossZones.length > 6) bossZones.shift();
+        floater(st.x, st.y - 34, "💥砸下来了！", "#ff8fa8", 17);
+        if (dist2(player.x, player.y, st.x, st.y) < st.r * st.r) hurtPlayer(22, st.x, st.y - 40, "甲方的公文包"); /* v59 砸包更疼 */
+        /* 砸完留需求堆：持续危险区压缩安全区，站里面持续扎脚 */
+        bossZones.push({ x: st.x, y: st.y, r: 86, t: 5.5, tick: 0 });
+        if (bossZones.length > 8) bossZones.shift();
         continue;
       }
       burst(st.x, st.y, "#ffe66b", 26, 300);
@@ -12849,7 +12886,8 @@ function update(dt) {
     if (e.hp > 0 && e.type !== "treasure" && e.type !== "thief" && e.type !== "thiefmod" && e.frozenT <= 0 &&
         e.atkWindup <= 0 && dist2(e.x, e.y, player.x, player.y) < (e.r + player.r + 6) * (e.r + player.r + 6) && e.touchCd <= 0) {
       e.touchCd = e.type === "boss" ? 1.25 : e.elite ? 0.8 : 0.9; /* v45 Boss 碰撞间隔 1.05→1.25，受击间隔拉开 */
-      var landed41 = hurtPlayer(e.dmg, e.x, e.y, e.name + "的碰撞");
+      var landed41 = hurtPlayer(e.dmg, e.x, e.y, e.name + "的碰撞",
+        (e.type === "boss" && e.chargeState !== 0) ? (dashWin60 || openDashWin60()) : null); /* v60 冲刺碰撞计入窗口封顶（窗口意外为空也新开封顶，绝不无封顶） */
       if (e.type !== "boss") {
         e.atkRecover = Math.max(e.atkRecover || 0, 0.3); /* 撞完收招，给玩家拉开的窗口 */
         var pa = angTo(player.x, player.y, e.x, e.y);
@@ -13143,6 +13181,41 @@ function update(dt) {
   /* 敌方弹体 */
   for (var k2 = eprojectiles.length - 1; k2 >= 0; k2--) {
     var ep = eprojectiles[k2];
+    if (ep.kind === "recall57") { /* v57 滞留回收弹：射出减速→空中滞留→飞回甲方，回收路径也危险 */
+      ep.t57 += dt;
+      if (ep.stage57 === "out") {
+        var dec57 = Math.exp(-2.0 * dt);
+        ep.vx *= dec57; ep.vy *= dec57;
+        ep.x += ep.vx * dt; ep.y += ep.vy * dt;
+        ep.x = clamp(ep.x, 36, WORLD_W - 36); ep.y = clamp(ep.y, 36, WORLD_H - 36);
+        if (ep.t57 >= ep.outDur57 || pointInObstacle(ep.x, ep.y, 2)) {
+          ep.stage57 = "hang"; ep.t57 = 0; ep.hx57 = ep.x; ep.hy57 = ep.y; ep.vx = 0; ep.vy = 0;
+        }
+      } else if (ep.stage57 === "hang") {
+        /* v59 滞留弹缓慢向玩家漂移压迫（26px/s，横移可甩开），回收路径更难站 */
+        var hda59 = angTo(ep.hx57, ep.hy57, player.x, player.y);
+        ep.hx57 += Math.cos(hda59) * 26 * dt; ep.hy57 += Math.sin(hda59) * 26 * dt;
+        ep.x = ep.hx57 + Math.sin(playTime * 7 + ep.seed57) * 3;
+        ep.y = ep.hy57 + Math.cos(playTime * 6.3 + ep.seed57) * 3;
+        if (ep.t57 >= ep.hangDur57) { ep.stage57 = "return"; ep.t57 = 0; ep.spd57 = 430;
+          beep(980, 0.08, "sine", 0.025, 420); }
+      } else { /* return：加速飞回甲方当前位置，穿掩体（回收不讲理，但滞留闪烁已预警） */
+        if (!bossRef || bossRef.hp <= 0) { eprojectiles.splice(k2, 1); continue; }
+        var ra57 = angTo(ep.x, ep.y, bossRef.x, bossRef.y - 30);
+        ep.spd57 = Math.min(780, (ep.spd57 || 430) + 760 * dt); /* v59 回收加速更快，晚交闪避仍可穿 */
+        ep.vx = Math.cos(ra57) * ep.spd57; ep.vy = Math.sin(ra57) * ep.spd57;
+        ep.x += ep.vx * dt; ep.y += ep.vy * dt;
+        if (dist2(ep.x, ep.y, bossRef.x, bossRef.y - 30) < 52 * 52) {
+          burst(ep.x, ep.y, "#e8a33c", 5, 150);
+          eprojectiles.splice(k2, 1); continue;
+        }
+      }
+      if (dist2(ep.x, ep.y, player.x, player.y) < (ep.r + player.r - 4) * (ep.r + player.r - 4)) {
+        hurtPlayer(ep.dmg, ep.x - (ep.vx || 1) * 0.1, ep.y - (ep.vy || 0) * 0.1, ep.source);
+        eprojectiles.splice(k2, 1); continue;
+      }
+      continue;
+    }
     ep.life -= dt;
     var epPrevX = ep.x, epPrevY = ep.y;
     var epNextX = ep.x + ep.vx * dt, epNextY = ep.y + ep.vy * dt;
@@ -13168,7 +13241,8 @@ function update(dt) {
         playerInvoice = Math.min(4, playerInvoice + 1); playerInvoiceT = 2.2;
         floater(player.x, player.y - 46, "发票贴身！减速×" + playerInvoice, "#ffd98a", 15);
       }
-      var potLanded = hurtPlayer(ep.dmg, ep.x - ep.vx * 0.1, ep.y - ep.vy * 0.1, ep.source || "敌方弹幕");
+      var potLanded = hurtPlayer(ep.dmg, ep.x - ep.vx * 0.1, ep.y - ep.vy * 0.1, ep.source || "敌方弹幕",
+        ep.win60 || null); /* v60 冲刺震环弹计入窗口封顶 */
       if (ep.kind === "pot" && potLanded) { /* v38 锅砸中：打断攻击/蓄力，扣精力 */
         runStats.potHits++;
         atkBuffer = 0; pendingShots = [];
@@ -13241,26 +13315,26 @@ function update(dt) {
    立法不再只是单向 buff——你立的法，甲方也会拿来当武器；应对手段就是经营法律体系本身：
    预告窗口内暂停废除/修订掉被引用的法则，引用就落空。 */
 var BOSS_CITES = {
-  doublepay: { line: "工资翻倍？那加班也翻倍！", warn: "召唤加班牛 ×3" },
-  overtime:  { line: "加班法？那我先把血加回来。", warn: "甲方回血 6%" },
+  doublepay: { line: "工资翻倍？那加班也翻倍！", warn: "召唤加班牛 ×4" },
+  overtime:  { line: "加班法？那我先把血加回来。", warn: "甲方回血 8%" },
   speedlaw:  { line: "限速令？全员给我加速！", warn: "全体加速 + 甲方冲刺" },
   mute:      { line: "静音模式？那我开扩音！", warn: "环形弹幕" },
-  crittax:   { line: "暴击税？税我收了，人我叫了！", warn: "召唤喷子怪 ×2" },
-  firelaw:   { line: "消防条例？那就放火！", warn: "召唤自爆怪 ×3" },
-  medicare:  { line: "医保改革？报销先给我！", warn: "甲方回血 8%" },
+  crittax:   { line: "暴击税？税我收了，人我叫了！", warn: "召唤喷子怪 ×3" },
+  firelaw:   { line: "消防条例？那就放火！", warn: "召唤自爆怪 ×4" },
+  medicare:  { line: "医保改革？报销先给我！", warn: "甲方回血 10%" },
   flex:      { line: "弹性工作制？那我弹性加速！", warn: "甲方加速 + 增援" },
   "996":     { line: "996福报？福报送到！", warn: "召唤自爆怪 + 加班牛" },
-  slack:     { line: "摸鱼许可证？工资扣了！", warn: "扣金币 30" },
-  team:      { line: "团建？全员集合！", warn: "召唤贴贴怪 ×4" },
+  slack:     { line: "摸鱼许可证？工资扣了！", warn: "扣金币 45" },
+  team:      { line: "团建？全员集合！", warn: "召唤贴贴怪 ×5" },
   bonus:     { line: "年终奖？先给我发！", warn: "甲方回血 + 增援" },
   remote:    { line: "远程办公？给我回来上班！", warn: "甲方瞬移到你身边" },
-  union:     { line: "工会？那我叫保安！", warn: "召唤头盔怪 ×2" },
+  union:     { line: "工会？那我叫保安！", warn: "召唤头盔怪 ×3" },
   weekly:    { line: "周报制度？当场汇报！", warn: "召唤会议怪 + 贴贴怪" },
   flat:      { line: "扁平化管理？精英给我站出来！", warn: "精英乱入 ×2" },
   okr:       { line: "OKR？指标翻倍！", warn: "召唤KPI怪 ×2" },
   flexclock: { line: "弹性考勤？那我弹性冲刺！", warn: "甲方冲刺撞你" },
-  stock:     { line: "全员持股？股权我冻结了！", warn: "冻结股权扣 40 金币" },
-  diner:     { line: "深夜食堂？我先吃一顿！", warn: "甲方回血 5%" },
+  stock:     { line: "全员持股？股权我冻结了！", warn: "冻结股权扣 55 金币" },
+  diner:     { line: "深夜食堂？我先吃一顿！", warn: "甲方回血 7%" },
   freezereq: { line: "需求冻结？那我叫人来改！", warn: "召唤增援" },
   minuteslaw:{ line: "纪要抄送？我也抄送！", warn: "召唤会议怪" },
   metro:     { line: "末班地铁？今晚谁都别走！", warn: "全体加速" },
@@ -13282,48 +13356,48 @@ function citeHeal(e, frac) {
 }
 function applyBossCite(e, lawId) {
   switch (lawId) {
-    case "doublepay": citeSummon(e, "tank", 3); break;
-    case "overtime": citeHeal(e, 0.06); break;
+    case "doublepay": citeSummon(e, "tank", 4); break; /* v59 引用召唤+1 */
+    case "overtime": citeHeal(e, 0.07); break;
     case "speedlaw":
-      enemies.forEach(function (o) { if (o.type !== "treasure") o.buffT = Math.max(o.buffT, 4); });
-      e.chargeState = 1; e.bossT = Math.min(e.bossT, 0.5);
+      enemies.forEach(function (o) { if (o.type !== "treasure") o.buffT = Math.max(o.buffT, 5.5); });
+      e.chargeState = 1; e.bossT = Math.min(e.bossT, 0.4);
       floater(e.x, e.y - e.r - 26, "全员加速！", "#ffd166", 17);
       break;
     case "mute": { /* v36 扩音=偶数环封走位 + 点名连射叠层 */
-      bossFireRing(e, e.bossPhase || 1, 20, 250 * ebulletMul(), 13,
+      bossFireRing(e, e.bossPhase || 1, 24, 292 * ebulletMul(), 14,
         Math.atan2(player.y - e.y, player.x - e.x), "");
-      e.aimedLeft += 3;
+      e.aimedLeft += 5; /* v59 扩音环更密更快+点名叠层 */
       break;
     }
-    case "crittax": citeSummon(e, "shooter", 2); break;
-    case "firelaw": citeSummon(e, "bomber", 3); break;
-    case "medicare": citeHeal(e, 0.08); break;
+    case "crittax": citeSummon(e, "shooter", 3); break;
+    case "firelaw": citeSummon(e, "bomber", 4); break;
+    case "medicare": citeHeal(e, 0.09); break;
     case "flex":
-      e.speed = Math.min(e.speed * 1.1, 150);
-      citeSummon(e, "chaser", 2);
+      e.speed = Math.min(e.speed * 1.12, 168);
+      citeSummon(e, "chaser", 3);
       floater(e.x, e.y - e.r - 26, "甲方加速！", "#ffd166", 17);
       break;
-    case "996": citeSummon(e, "bomber", 2); citeSummon(e, "tank", 1); break;
+    case "996": citeSummon(e, "bomber", 3); citeSummon(e, "tank", 2); break;
     case "slack": {
-      var fine = Math.min(gold, 30);
+      var fine = Math.min(gold, 45); /* v59 引用扣钱更狠 */
       gold -= fine;
       floater(player.x, player.y - 44, "摸鱼工资被扣 -" + fine + " 金币", "#ffd166", 17);
       lastHud = ""; updateHUD();
       break;
     }
-    case "team": citeSummon(e, "chaser", 4); break;
-    case "bonus": citeHeal(e, 0.05); citeSummon(e, "shooter", 1); break;
+    case "team": citeSummon(e, "chaser", 5); break;
+    case "bonus": citeHeal(e, 0.06); citeSummon(e, "shooter", 2); break;
     case "remote": {
       burst(e.x, e.y, "#c4b5fd", 26, 260);
       var ra = rand(0, 6.283);
-      e.x = clamp(player.x + Math.cos(ra) * 270, 70, WORLD_W - 70);
-      e.y = clamp(player.y + Math.sin(ra) * 270, 70, WORLD_H - 70);
+      e.x = clamp(player.x + Math.cos(ra) * 235, 70, WORLD_W - 70);
+      e.y = clamp(player.y + Math.sin(ra) * 235, 70, WORLD_H - 70); /* v59 瞬移更贴脸 */
       burst(e.x, e.y, "#c4b5fd", 26, 260);
       floater(e.x, e.y - e.r - 26, "回来上班！", "#c4b5fd", 18);
       break;
     }
-    case "union": citeSummon(e, "helmet", 2); break;
-    case "weekly": citeSummon(e, "meeting", 1); citeSummon(e, "chaser", 2); break;
+    case "union": citeSummon(e, "helmet", 3); break;
+    case "weekly": citeSummon(e, "meeting", 1); citeSummon(e, "chaser", 3); break;
     case "flat":
       /* 扁平化被甲方推翻：精英直接空降（绕过法则的压平，手动给精英加成） */
       for (var fi = 0; fi < 2; fi++) {
@@ -13335,26 +13409,26 @@ function applyBossCite(e, lawId) {
         fe.speech = "精英站出来了！"; fe.speechT = 1.8;
       }
       break;
-    case "okr": citeSummon(e, "kpi", 2); break;
+    case "okr": citeSummon(e, "kpi", 3); break;
     case "flexclock":
       e.chargeState = 1; e.bossT = Math.min(e.bossT, 0.5);
       floater(e.x, e.y - e.r - 26, "甲方弹性冲刺！", "#ffd166", 17);
       break;
     case "stock": {
-      var fine2 = Math.min(gold, 40);
+      var fine2 = Math.min(gold, 55);
       gold -= fine2;
       floater(player.x, player.y - 44, "股权被冻结 -" + fine2 + " 金币", "#ffd166", 17);
       lastHud = ""; updateHUD();
       break;
     }
-    case "diner": citeHeal(e, 0.05); break;
-    case "freezereq": citeSummon(e, "shooter", 2); citeSummon(e, "chaser", 2); break;
-    case "minuteslaw": citeSummon(e, "minutes", 1); citeSummon(e, "chaser", 2); break;
-    case "metro": enemies.forEach(function (o) { if (o.type !== "treasure") o.buffT = Math.max(o.buffT, 4); }); break;
+    case "diner": citeHeal(e, 0.06); break;
+    case "freezereq": citeSummon(e, "shooter", 3); citeSummon(e, "chaser", 3); break;
+    case "minuteslaw": citeSummon(e, "minutes", 1); citeSummon(e, "chaser", 3); break;
+    case "metro": enemies.forEach(function (o) { if (o.type !== "treasure") o.buffT = Math.max(o.buffT, 5.5); }); break;
     case "nap": e.chargeState = 1; e.bossT = Math.min(e.bossT, 0.5); break;
-    case "compete": citeSummon(e, "tank", 2); break;
-    case "shiftlaw": citeSummon(e, "tank", 2); break;
-    default: citeSummon(e, "chaser", 2); break;
+    case "compete": citeSummon(e, "tank", 3); break;
+    case "shiftlaw": citeSummon(e, "tank", 3); break;
+    default: citeSummon(e, "chaser", 3); break;
   }
   beep(160, 0.35, "sawtooth", 0.07, 120);
   feedback("medium", e.x, e.y, "#ff7a59", { parts: 0 });
@@ -13364,20 +13438,20 @@ function startDemand56(e, phase) {
   var kinds = ["circle", "guards", "ceasefire"];
   var kind = kinds[demandCycle56 % 3]; demandCycle56++;
   if (kind === "guards" && enemies.filter(function (o) { return o !== e && o.hp > 0; }).length >= 7) kind = "circle";
-  var dur = kind === "guards" ? 10 : kind === "ceasefire" ? 7 : 7;
+  var dur = kind === "guards" ? 8.5 : 6; /* v59 无理要求：时限更紧 */
   bossDemand = { kind: kind, t: dur, max: dur, prog: 0,
-    need: kind === "circle" ? 1.4 : kind === "ceasefire" ? 2.6 : 2,
-    x: clamp(player.x + rand(-320, 320), 180, WORLD_W - 180),
-    y: clamp(player.y + rand(-230, 230), 180, WORLD_H - 180), r: 120, ids: {} };
+    need: kind === "circle" ? 1.7 : kind === "ceasefire" ? 3.0 : 3, /* v59 站圈/停火更久、护卫杀 3 只 */
+    x: clamp(player.x + rand(-380, 380), 180, WORLD_W - 180),
+    y: clamp(player.y + rand(-270, 270), 180, WORLD_H - 180), r: 104, ids: {} }; /* v59 验收圈更小更远 */
   if (kind === "guards") {
-    for (var gi56 = 0; gi56 < 2; gi56++) {
+    for (var gi56 = 0; gi56 < 3; gi56++) {
       var ga56 = rand(0, 6.283);
-      portals.push({ x: clamp(e.x + Math.cos(ga56) * 260, 80, WORLD_W - 80),
-        y: clamp(e.y + Math.sin(ga56) * 210, 80, WORLD_H - 80),
-        type: gi56 ? "shooter" : "chaser", t: 0.8, forceElite: true, guard: "乙方护卫", demandGuard: true });
+      portals.push({ x: clamp(e.x + Math.cos(ga56) * 235, 80, WORLD_W - 80),
+        y: clamp(e.y + Math.sin(ga56) * 190, 80, WORLD_H - 80),
+        type: gi56 === 1 ? "shooter" : "chaser", t: 0.6, forceElite: true, guard: "乙方护卫", demandGuard: true });
     }
   }
-  demandCd56 = 16; /* 要求间隔≥16秒，不连发压人 */
+  demandCd56 = 12.5; /* v59 要求间隔 16→12.5 秒，压得更勤 */
   bossLog("demand", phase, kind);
   var txt56 = kind === "circle" ? "⭕站进圈里！"
     : kind === "guards" ? "⚔杀乙方护卫！"
@@ -13394,17 +13468,19 @@ function endDemand56(ok) {
   if (ok) {
     clientScore56++;
     bossLog("demand_ok", phase, d.kind);
-    bossRef.windowT = Math.max(bossRef.windowT || 0, 1.6);
+    bossRef.windowT = Math.max(bossRef.windowT || 0, 1.15); /* v59 完成空窗缩短 */
     bossRef.speech = "……行吧，这版先这样。"; bossRef.speechT = 1.8;
     floater(player.x, player.y - 60, "✅完成！打空窗", "#5eead4", 19);
-    healPlayer(6); beep(1040, 0.2, "triangle", 0.07, 330);
+    healPlayer(5); beep(1040, 0.2, "triangle", 0.07, 330);
     setObjective("目标：击杀甲方爸爸！");
   } else {
     clientScore56--;
     bossLog("demand_fail", phase, d.kind);
     var ids = ["overtime", "salarycut", "scapegoat"];
     applyClientDebuff(ids[debuffCycle56 % 3], phase); debuffCycle56++;
-    bossRef.aimedLeft += phase >= 3 ? 5 : 4; bossRef.aimedT = 0;
+    bossRef.aimedLeft += phase >= 3 ? 8 : 6; bossRef.aimedT = 0; /* v59 超时点名更长 */
+    strikes.push({ kind: "case", x: clamp(player.x + player.vx * 0.4, 70, WORLD_W - 70),
+      y: clamp(player.y + player.vy * 0.4, 70, WORLD_H - 70), r: 94, t: 0.85 }); /* v59 超时再砸一包（红圈预警） */
     bossRef.speech = "这点要求都做不到？扣钱！"; bossRef.speechT = 1.8;
     banner("❌超时！扣钱", "");
     setObjective("目标：击杀甲方爸爸！");
@@ -13416,11 +13492,11 @@ function updateClient56(dt) {
   Object.keys(clientDebuffs).forEach(function (id) {
     var d = clientDebuffs[id]; if (!d || d.t <= 0) return;
     d.t -= dt; dirty = true;
-    if (id === "scapegoat") { /* 背锅节流结算：每 0.8 秒最多转 6 点，翻滚无敌可躲 */
+    if (id === "scapegoat") { /* 背锅节流结算：每 0.7 秒最多转 8 点，翻滚无敌可躲 */
       d.tick = (d.tick || 0) - dt;
       if (d.tick <= 0 && d.acc >= 1) {
-        d.tick = 0.8;
-        var take56 = Math.min(6, Math.round(d.acc)); d.acc = Math.max(0, d.acc - take56);
+        d.tick = 0.7; /* v59 背锅结算更勤、上限更高 */
+        var take56 = Math.min(8, Math.round(d.acc)); d.acc = Math.max(0, d.acc - take56);
         if (player.invuln <= 0 && !training.active && state === "playing") {
           lastHitSource = "背锅（替怪承伤）"; lastHitDmg = take56; lastHurtPlayT = playTime;
           player.hp -= take56; hitFlash = Math.max(hitFlash, 0.12); waveHurt++;
@@ -13437,11 +13513,12 @@ function updateClient56(dt) {
   if (bossRef && bossRef.hp > 0 && bossRef.reviseT > 0) {
     bossRef.reviseT -= dt;
     if (bossRef.reviseT <= 0) {
-      var heal56 = Math.round(bossRef.maxhp * 0.06);
+      var heal56 = Math.round(bossRef.maxhp * 0.085); /* v59 改需求成功回 8.5% */
       bossRef.hp = Math.min(bossRef.maxhp, bossRef.hp + heal56);
       bossLog("reviseheal_done", bossRef.bossPhase || 1, heal56);
       bossRef.speech = "需求改完！血也回了！"; bossRef.speechT = 1.8;
       floater(bossRef.x, bossRef.y - bossRef.r - 36, "甲方回血 +" + heal56, "#ff8fa8", 18);
+      bossRef.aimedLeft += 4; bossRef.aimedT = 0; /* v59 改完立刻点名，不给喘息 */
       beep(330, 0.35, "sawtooth", 0.07, 220);
     }
   }
@@ -13455,16 +13532,16 @@ function updateClient56(dt) {
   } else if (d2.kind === "guards") {
     d2.prog = enemies.filter(function (o) { return o.demandGuard56 && o.hp <= 0; }).length +
       (d2.killed56 || 0);
-    /* 尸体会被清掉：用存活数反推（刷出 2 只，活着越少杀得越多），刷出前不计 */
+    /* 尸体会被清掉：用存活数反推（刷出 need 只，活着越少杀得越多），刷出前不计 */
     var alive56 = enemies.filter(function (o) { return o.demandGuard56 && o.hp > 0; }).length;
     var pending56 = portals.filter(function (po) { return po.demandGuard; }).length;
-    d2.prog = 2 - alive56 - pending56;
+    d2.prog = d2.need - alive56 - pending56;
   }
   if (d2.prog >= d2.need) { endDemand56(true); return; }
   if (d2.t <= 0) endDemand56(false);
   else if (Math.ceil(d2.t) !== Math.ceil(d2.t + dt)) {
     setObjective((d2.kind === "circle" ? "⭕站圈 " + d2.prog.toFixed(1) + "/" + d2.need
-      : d2.kind === "guards" ? "⚔护卫 " + Math.max(0, d2.prog) + "/2"
+      : d2.kind === "guards" ? "⚔护卫 " + Math.max(0, d2.prog) + "/" + d2.need
       : "✋停火 " + d2.prog.toFixed(1) + "/" + d2.need) + " · " + Math.ceil(d2.t) + "s");
   }
 }
@@ -13487,11 +13564,11 @@ function updateBossCite(e, dt) {
   e.citeT -= dt;
   if (e.citeT > 0 || !laws.length) return;
   var citePhase = e.hp < e.maxhp * 0.35 ? 3 : (e.hp < e.maxhp * 0.70 ? 2 : 1);
-  e.citeT = Math.max(3.2, rand(7.5, 9.5) - citePhase * 1.2 - (e.bossVariant === "director" ? 1.6 : 0) - Math.min(1.5, endlessLevel() * 0.08)); /* v36 引用再勤一点 */
+  e.citeT = Math.max(2.6, rand(6.2, 7.8) - citePhase * 1.0 - (e.bossVariant === "director" ? 1.6 : 0) - Math.min(1.5, endlessLevel() * 0.08)); /* v59 引用更勤 */
   var lawId = laws[irand(0, laws.length - 1)];
   var cite = BOSS_CITES[lawId];
   var law = lawById(lawId);
-  e.citePending = { lawId: lawId, t: 1.6 };
+  e.citePending = { lawId: lawId, t: 1.35 }; /* v59 废除窗口 1.35 秒，仍可反应 */
   bossLog("cite", citePhase, lawId);
   e.speech = cite ? cite.line : law.name + "？这条我不认！";
   e.speechT = 2.6;
@@ -13513,34 +13590,246 @@ function updateBossCite(e, dt) {
       难但有解。数值目标：普通构筑 60-90 秒击杀，站桩约 15 秒内必死。 */
 function bossRecovery(e, phase, lo, hi) {
   var t = rand(lo, hi) - (e.bossVariant === "chairman" ? 0.12 : 0);
-  if (e.enrageT > 0) t *= 0.62; /* 狂暴：连招间隔大幅缩短 */
-  return Math.max(0.42, t);
+  if (e.enrageT > 0) t *= 0.55; /* v59 狂暴连招间隔再缩 */
+  return Math.max(0.3, t);
 }
 /* 自击狙：冲玩家当前位置（高阶段带预判）来的快速点射，不躲必中 */
-function bossFireAimed(e, phase) {
-  var spd = (phase === 1 ? 420 : phase === 2 ? 450 : 480) * ebulletMul(); /* v41 点名弹加速 */
+function bossFireAimed(e, phase, spread59) {
+  var spd = (phase === 1 ? 468 : phase === 2 ? 502 : 538) * ebulletMul(); /* v59 点名弹再加速 */
   var tx = player.x, ty = player.y;
   if (phase >= 2) { /* 预判走位：直线跑会被提前量截住，必须变向/翻滚 */
     var dist = Math.hypot(tx - e.x, ty - e.y);
-    var lead = dist / spd * (phase >= 3 ? 0.62 : 0.5);
+    var lead = dist / spd * (phase >= 3 ? 0.72 : 0.58); /* v59 预判更准 */
     tx += player.vx * lead; ty += player.vy * lead;
   }
-  var a = Math.atan2(ty - e.y, tx - e.x);
+  var a = Math.atan2(ty - e.y, tx - e.x) + (spread59 || 0);
   eprojectiles.push({ x: e.x, y: e.y - 10, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-    r: 8, dmg: (phase === 1 ? 15 : phase === 2 ? 17 : 19) + ((e.stillT || 0) > 3.5 ? 13 : (e.stillT || 0) > 2 ? 8 : (e.stillT || 0) > 1 ? 4 : 0), life: 2.6, /* v45 点名基础降（站桩不攻击 10-15 秒死），站定越久点名越疼（续航站杀被 escalate 压死） */
+    r: 9, dmg: (phase === 1 ? 16 : phase === 2 ? 18 : 20) + ((e.stillT || 0) > 3.5 ? 10 : (e.stillT || 0) > 2 ? 6 : (e.stillT || 0) > 1 ? 3 : 0), life: 2.6, /* v59 点名更疼，站定加成封顶后单发≤30 不秒满血 */
     source: "甲方爸爸的点名弹", text: "改" });
   burst(e.x + Math.cos(a) * 44, e.y - 10 + Math.sin(a) * 44, "#ffb37a", 4, 160);
   beep(520, 0.07, "square", 0.032, -160);
 }
 /* 偶数环形封走位：缺口正对玩家方向——站着不动从缺口过，横移就撞上两侧弹 */
-function bossFireRing(e, phase, count, spd, dmg, gapAngle, text) {
+function bossFireRing(e, phase, count, spd, dmg, gapAngle, text, win60) {
   var step = 6.283 / count;
   for (var i = 0; i < count; i++) {
     var a = gapAngle + (i + 0.5) * step;
     eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-      r: 9, dmg: dmg, life: 3.6, source: "甲方爸爸的环形弹幕", text: text || "" });
+      r: 9, dmg: dmg, life: 3.6, source: "甲方爸爸的环形弹幕", text: text || "",
+      win60: win60 || null }); /* v60 仅冲刺震环传窗口，普通环不封顶 */
   }
   beep(230, 0.2, "square", 0.05, -80);
+}
+/* ================= v57 甲方三新招 =================
+   1) 激光眼：预警线+横扫扇区（方向先亮）→ 眼睛射激光横扫，毁掩体/场景道具、打死小怪。
+   2) 弹幕滞留回收：￥弹射出减速停在空中→闪烁预警→飞回甲方，回收路径也危险。
+   3) 拿包追你骗闪避：举包追人+巨大斩击圈，假动作随机延迟；圈内大斩（不秒满血），
+      跑出圈随机变招追打（冲刺斩/掷包），变招都有预警线/圈。 */
+function segDist57(px, py, x1, y1, x2, y2) {
+  var dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy || 1;
+  var t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
+  return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+}
+function laserGeom57(e) {
+  var L = e.laser57, ox = e.x, oy = e.y - 62; /* 眼睛高度出束，判定点取躯干（见下） */
+  return { ox: ox, oy: oy, ex: ox + Math.cos(L.angle) * 1750, ey: oy + Math.sin(L.angle) * 1750 };
+}
+function updateLaser57(e, dt, phase) {
+  var L = e.laser57;
+  L.t -= dt;
+  L.angle += L.dir * L.rate * dt;
+  L.hitCd -= dt; L.sfxT -= dt;
+  if (L.sfxT <= 0) { L.sfxT = 0.16; beep(1400 + Math.sin(playTime * 30) * 300, 0.07, "sawtooth", 0.028, -500); }
+  var g = laserGeom57(e);
+  /* v58 焦痕：沿束向在地面盖焦黑采样，扫完整片扇区焦黑持续可见（不是只闪一下） */
+  L.scorchT58 -= dt;
+  if (L.scorchT58 <= 0) { L.scorchT58 = 0.035;
+    laserScorch58.push({ x: g.ox, y: g.oy, a: L.angle });
+    if (laserScorch58.length > 260) laserScorch58.splice(0, laserScorch58.length - 260); }
+  /* 毁掩体：文件柜被激光切掉（残骸盖地面缓存，掩体永久消失） */
+  for (var oi = obstacles.length - 1; oi >= 0; oi--) {
+    var o = obstacles[oi];
+    var ow = clamp(o.fw * WORLD_W, 56, 152), oh = clamp(o.fh * WORLD_H, 56, 152);
+    var rect = { x: o.fx * WORLD_W - ow / 2, y: o.fy * WORLD_H - oh / 2, w: ow, h: oh };
+    if (segmentRectHit(g.ox, g.oy, g.ex, g.ey, rect, 32)) { /* v58 束判定加宽，扇区内柜子必碎 */
+      destroyedRects57.push(rect);
+      obstacles.splice(oi, 1); obstacleRectCache = null;
+      L.stats.obs++;
+      burst(rect.x + rect.w / 2, rect.y + rect.h / 2, "#e8a33c", 40, 360);
+      burst(rect.x + rect.w / 2, rect.y + rect.h / 2, "#f4e9cb", 22, 260);
+      floater(rect.x + rect.w / 2, rect.y - 18, "💥柜子切碎了", "#ff8fa8", 17);
+      bossZones.push({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, r: 72, t: 4, tick: 0 });
+      if (bossZones.length > 7) bossZones.shift();
+      feedback("medium", rect.x + rect.w / 2, rect.y + rect.h / 2, "#e8a33c", { parts: 0 });
+    }
+  }
+  /* 毁场景道具：打印机/咖啡机被扫爆（爆炸照样伤甲方，资本的激光不分敌我） */
+  mapProps.slice().forEach(function (pr) {
+    if (pr.dead || pr.hp === undefined) return;
+    if (segDist57(pr.x, pr.y, g.ox, g.oy, g.ex, g.ey) < 48 + pr.r) { /* v58 判定加宽 */
+      L.stats.props++;
+      floater(pr.x, pr.y - 60, "💥激光扫爆了", "#ff8fa8", 16);
+      destroyedRects57.push({ x: pr.x - pr.r - 8, y: pr.y - pr.r - 8, w: pr.r * 2 + 16, h: pr.r * 2 + 16 }); /* v58 道具爆完留残骸焦痕 */
+      damageMapProp(pr, 99999);
+    }
+  });
+  /* 打死小怪：普通怪直接死，精英/副总吃 45% 最大血量（每束一次） */
+  enemies.slice().forEach(function (o) {
+    if (o === e || o.hp <= 0 || o.dummy) return;
+    if (segDist57(o.x, o.y - 22, g.ox, g.oy, g.ex, g.ey) > 46 + o.r) return; /* v58 躯干判定加宽 */
+    if (o.elite || o.deputy) {
+      if (L.hitSet[o.id]) return;
+      L.hitSet[o.id] = 1; L.stats.mobs++;
+      floater(o.x, o.y - o.r - 20, "激光重创！", "#ff8fa8", 16);
+      damageEnemy(o, o.maxhp * 0.45, { color: "#ff8fa8", particle: "#e8a33c", quiet: true, showNum: true, noLeech: true, noScapegoat56: true });
+    } else {
+      L.stats.mobs++;
+      floater(o.x, o.y - o.r - 20, "💥小怪烧没了", "#ff8fa8", 15);
+      damageEnemy(o, 99999, { color: "#ff8fa8", particle: "#e8a33c", quiet: true, showNum: false, noLeech: true, noScapegoat56: true });
+    }
+  });
+  /* 玩家：束内持续烫，翻滚无敌帧可穿束，不秒杀 */
+  if (L.hitCd <= 0 && segDist57(player.x, player.y - 26, g.ox, g.oy, g.ex, g.ey) < 46) { /* v58 躯干判定加宽：水平束也打得到人 */
+    if (hurtPlayer(16 + phase * 2, g.ox, g.oy, "甲方的激光眼")) L.stats.playerHits++; /* v58 快扫多半只烫一下：20/22 点，不秒满血 */
+    L.hitCd = 0.5;
+  }
+  if (Math.random() < dt * 26) { /* 束上火花 */
+    var ft = rand(0.12, 0.75);
+    burst(g.ox + (g.ex - g.ox) * ft, g.oy + (g.ey - g.oy) * ft, "#ffb37a", 2, 170);
+  }
+  if (L.t <= 0) {
+    e.laserStats57 = L.stats;
+    e.laser57 = null;
+    e.windowT = Math.max(e.windowT || 0, 1.15); /* 激光收束空窗：打他 */
+    floater(e.x, e.y - e.r - 34, "空窗！打他", "#ffd98a", 16);
+    e.bossT = bossRecovery(e, phase, 1.05, 1.35);
+  }
+}
+function startRecall57(e, phase, angle, nOverride59) {
+  var n = nOverride59 || (phase >= 3 ? 19 : phase === 2 ? 16 : 13); /* v59 滞留弹更密 */
+  for (var i = 0; i < n; i++) {
+    var a = angle + (i - (n - 1) / 2) * (2.15 / Math.max(1, n - 1)) + rand(-0.04, 0.04); /* v59 扇面更宽 */
+    var spd = rand(860, 1040) * ebulletMul(); /* v59 射出更快，滞留点仍在压迫带外侧，回收必然穿过玩家 */
+    eprojectiles.push({ kind: "recall57", stage57: "out", t57: 0,
+      outDur57: rand(0.62, 0.76), hangDur57: phase >= 3 ? 0.66 : 0.78, /* v59 滞留更短、回收来得更快（闪烁预警仍在） */
+      seed57: rand(0, 6.28), hx57: 0, hy57: 0, spd57: 430,
+      x: e.x, y: e.y - 30, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+      r: 11, dmg: phase >= 3 ? 16 : 14, life: 99,
+      source: "甲方的滞留弹幕（回收也疼）", text: "" });
+  }
+  e.recallT57 = 0.7 + (phase >= 3 ? 0.66 : 0.78); /* 回收开始时刻记日志 */
+  e.speech = "钱先放那儿……等下收回来！"; e.speechT = 1.7;
+  banner("￥滞留！回收也疼", "");
+  beep(620, 0.22, "square", 0.05, 300);
+}
+function bagSlashFx57(e, angle, r) {
+  bossFx57.push({ kind: "slash", x: e.x, y: e.y - 20, angle: angle, r: r, t: 0, dur: 0.34 });
+  burst(e.x + Math.cos(angle) * r * 0.55, e.y - 20 + Math.sin(angle) * r * 0.55, "#f4e9cb", 26, 380);
+  feedback("large", e.x, e.y, "#a83a26", { parts: 0 });
+  beep(150, 0.32, "sawtooth", 0.09, -90); vibrate(32);
+}
+function endBag57(e, phase) {
+  e.bag57 = null;
+  e.windowT = Math.max(e.windowT || 0, 0.85); /* v59 斩完空窗缩短 */
+  floater(e.x, e.y - e.r - 34, "空窗！打他", "#ffd98a", 16);
+  e.bossT = bossRecovery(e, phase, 0.62, 0.85); /* v59 衔接下一招不给喘息 */
+  if (Math.random() < 0.7) { /* v59 斩完常接点名/扇形连招 */
+    e.comboNext = Math.random() < 0.5 ? "aimed" : "fan";
+    e.bossT = Math.min(e.bossT, 0.42);
+  }
+}
+function updateBag57(e, dt, a, d, phase, slowMul) {
+  var B = e.bag57;
+  B.t += dt;
+  if (B.stage === "feint") { /* v59 拿包假动作：举包急停骗闪避，0.32 秒后更快再追（红圈全程可见） */
+    if (B.t >= B.dur) { B.stage = "chase"; B.t = 0; B.boost59 = 46;
+      e.speech = "骗你的！"; e.speechT = 0.8; beep(300, 0.16, "sawtooth", 0.05, 200); }
+    return;
+  }
+  if (B.stage === "chase") { /* v59 举包快追：512/532/552，玩家常速 302 直线跑必被追上逼闪避；
+       转向限速 3.9rad/s，急变向能晃他一下；追到 190 就停，不贴脸蹭碰撞 */
+    var spd = (492 + phase * 20 + (B.boost59 || 0)) * (e.enrageT > 0 ? 1.12 : 1) * slowMul;
+    var trueA58 = angTo(e.x, e.y, player.x, player.y); /* v58 直指玩家，不吃 AI 绕障转向角，快追不磨蹭 */
+    var turn58 = ((trueA58 - B.heading58 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    B.heading58 += clamp(turn58, -3.9 * dt, 3.9 * dt);
+    if (d > 190) { e.x += Math.cos(B.heading58) * spd * dt; e.y += Math.sin(B.heading58) * spd * dt; }
+    if (Math.random() < dt * 42) /* v58 快追扬尘 */
+      particles.push({ x: e.x, y: e.y + 24, vx: -Math.cos(B.heading58) * 150, vy: -Math.sin(B.heading58) * 150, t: 0, life: 0.34, color: "#8e3324", r: 7 });
+    if (!B.feinted59 && d < 440 && d > 392 && B.t > 0.25 && Math.random() < 0.35) {
+      B.feinted59 = true; B.stage = "feint"; B.t = 0; B.dur = 0.32; /* v59 追中急停假动作，随机出现识不破 */
+      bossLog("bagfeint", phase);
+      e.speech = "嗯？！"; e.speechT = 0.7; beep(240, 0.14, "square", 0.05, 120);
+      return;
+    }
+    if ((d < 392 && B.t > 0.3) || B.t > 2.2) {
+      B.stage = "pressure"; B.t = 0;
+      B.dur = rand(0.58, 0.78) + (Math.random() < 0.5 ? rand(0.2, 0.42) : 0); /* v59 假动作更常、延迟更随机，骗早交的闪避 */
+      B.feint = B.dur > 1.12;
+      e.speech = B.feint ? "嗯？……就现在！" : "斩！需求落地！"; e.speechT = 1.2;
+      beep(210, 0.24, "sawtooth", 0.06, 190);
+    }
+    return;
+  }
+  if (B.stage === "pressure") { /* v59 举包施压：185 逼近（半径 322，直线跑也未必出圈），红圈边缘最后 0.18 秒变实线=真斩信号 */
+    var trueA58p = angTo(e.x, e.y, player.x, player.y);
+    if (d > 150) { e.x += Math.cos(trueA58p) * 185 * slowMul * dt; e.y += Math.sin(trueA58p) * 185 * slowMul * dt; }
+    B.angle = trueA58p;
+    if (B.t < B.dur) return;
+    bossLog("bagslash", phase, d <= B.r + 12 ? "hit-range" : "miss-range");
+    bagSlashFx57(e, B.angle, B.r); /* v58 斩弧朝玩家真实方向 */
+    if (d <= B.r + 12) { /* 还在圈内（含早交闪避没跑出去）：大斩约三成血，不秒满血，晚交闪避的无敌帧仍可躲 */
+      hurtPlayer(27 + phase * 2, e.x, e.y, "甲方的公文包斩击"); /* v59 29/31/33 */
+      e.speech = "斩到了！这版就这么定！"; e.speechT = 1.5;
+      B.stage = "recover"; B.t = 0; B.dur = 0.34;
+    } else { /* 跑出圈：三变招随机（冲刺斩/掷包/震环+点名），不能被轻易识破，但都有预警 */
+      var vr59 = Math.random();
+      B.variant = vr59 < 0.42 ? "dash" : vr59 < 0.75 ? "throw" : "ring";
+      bossLog("bagvariant", phase, B.variant);
+      B.stage = "variant_warn"; B.t = 0; B.dur = 0.36;
+      B.vx = player.x + player.vx * 0.32; B.vy = player.y + player.vy * 0.32;
+      B.angle = angTo(e.x, e.y, B.vx, B.vy);
+      e.speech = B.variant === "dash" ? "跑？追着改！" : B.variant === "throw" ? "包给你！自己改！" : "那就全场改！"; e.speechT = 1.3;
+      banner(B.variant === "dash" ? "⚠变招追打！" : B.variant === "throw" ? "⚠掷包变招！" : "⚠变招震环！", "");
+      beep(320, 0.2, "square", 0.06, 260); vibrate(22);
+    }
+    return;
+  }
+  if (B.stage === "variant_warn") {
+    B.angle = angTo(e.x, e.y, player.x + player.vx * 0.25, player.y + player.vy * 0.25);
+    if (B.t < B.dur) return;
+    if (B.variant === "throw") {
+      strikes.push({ kind: "case", x: clamp(player.x + player.vx * 0.55, 70, WORLD_W - 70),
+        y: clamp(player.y + player.vy * 0.55, 70, WORLD_H - 70), r: 156, t: 0.8 }); /* v59 掷包圈更大落更快 */
+      strikes.push({ kind: "case", x: clamp(player.x - player.vx * 0.3 + rand(-160, 160), 70, WORLD_W - 70),
+        y: clamp(player.y - player.vy * 0.3 + rand(-120, 120), 70, WORLD_H - 70), r: 120, t: 1.05 }); /* v59 掷包第二落点封退路 */
+      B.stage = "recover"; B.t = 0; B.dur = 0.45;
+    } else if (B.variant === "ring") { /* v59 变招震环：偶数环缺口对你+点名逼动，双层叠加 */
+      bossFireRing(e, phase, phase >= 3 ? 20 : 18, 288 * ebulletMul(), 14, a, "");
+      e.aimedLeft += 4; e.aimedT = 0.1;
+      B.stage = "recover"; B.t = 0; B.dur = 0.45;
+    } else {
+      B.stage = "variant_dash"; B.t = 0; B.dur = 0.42;
+      B.dx = Math.cos(B.angle); B.dy = Math.sin(B.angle);
+      beep(160, 0.24, "sawtooth", 0.07, 240);
+    }
+    return;
+  }
+  if (B.stage === "variant_dash") { /* 冲刺追打：落点再斩一圈（0.5 秒预警圈） */
+    e.x += B.dx * 880 * slowMul * dt; e.y += B.dy * 880 * slowMul * dt; /* v59 变招冲刺更快 */
+    if (Math.random() < dt * 34)
+      particles.push({ x: e.x, y: e.y + 18, vx: -B.dx * 90, vy: -B.dy * 90, t: 0, life: 0.26, color: "#a83a26", r: 6 });
+    if (B.t >= B.dur) { B.stage = "variant_slashwind"; B.t = 0; B.dur = 0.44; B.r2 = 262; /* v59 变招斩圈更大、预警仍 0.44 秒 */
+      e.speech = "这下呢？！"; e.speechT = 0.9; beep(240, 0.18, "sawtooth", 0.06, 170); }
+    return;
+  }
+  if (B.stage === "variant_slashwind") {
+    if (B.t < B.dur) return;
+    bagSlashFx57(e, a, B.r2);
+    if (d <= B.r2 + 10) hurtPlayer(24 + phase * 2, e.x, e.y, "甲方变招追打斩击"); /* 26/28/30 约三成 */
+    B.stage = "recover"; B.t = 0; B.dur = 0.34;
+    return;
+  }
+  if (B.stage === "recover" && B.t >= B.dur) endBag57(e, phase);
 }
 function updateBoss(e, dt, a, d, slowMul) {
   if (e.bossIntroT > 0.25) return; /* v37 登场演出期间甲方只摆造型，不出招 */
@@ -13556,8 +13845,9 @@ function updateBoss(e, dt, a, d, slowMul) {
   if (phase > e.bossPhase) {
     e.bossPhase = phase;
     e.phaseInvulnT = phase >= 3 ? 1.25 : 1.0; /* 改需求中：无敌演出，防爆发跳阶段；v44 缩短死输出窗口 */
-    e.spiralLeft = 0; e.chargeState = 0; e.dashChain = 0; e.windup = null; e.lastBossMove = "";
+    e.spiralLeft = 0; e.chargeState = 0; e.dashChain = 0; e.windup = null; e.lastBossMove = ""; dashWin60 = null; /* v60 */
     e.aimedLeft = 0; e.delayed = []; e.comboNext = ""; e.reviseT = 0; bossDemand = null; /* v56 转阶段清弹+清读条/要求，公平重开 */
+    e.laser57 = null; e.bag57 = null; e.recallT57 = 0; /* v57 转阶段清激光/拿包/回收计时 */
     /* 清场：旧弹幕和地面预警全部消散，新阶段从干净画面开始；转阶段补一发清弹 */
     eprojectiles.forEach(function (ep) { burst(ep.x, ep.y, "#f4e9cb", 3, 120); });
     eprojectiles = [];
@@ -13566,12 +13856,13 @@ function updateBoss(e, dt, a, d, slowMul) {
     if (blanks < 2) { blanks++; updateDodgeBtn(true);
       floater(player.x, player.y - 52, "清弹 +1（共 " + blanks + " 发）", "#ffd166", 16); }
     e.moveQueue = phase >= 3
-      ? ["demand", "reviseheal", "debuff", "papers", "lockzone", "smash"] /* v56 P3 验收终考 */
+      ? ["demand", "lasereye", "papers", "reviseheal", "spiral", "debuff", "bagchase", "lockzone", "smash", "ring"] /* v59 P3 连招队列更长，招招衔接 */
       : (attackChain.hit || attackChain.cont || attackChain.trig || attackChain.formMod)
-      ? ["reviseheal", "debuff", "banmod", "demand", "lockzone", "smash"] /* v56 P2 改需求施压 */
-      : ["reviseheal", "debuff", "demand", "lockzone", "smash", "summon"];
-    bossRuleT = 6;
+      ? ["lasereye", "fan", "reviseheal", "debuff", "banmod", "demand", "bagchase", "ring", "lockzone", "smash"]
+      : ["lasereye", "fan", "reviseheal", "debuff", "demand", "bagchase", "ring", "lockzone", "smash", "summon"];
+    bossRuleT = 4.5; /* v59 改规则来得更早 */
     if (phase >= 3) { /* v49 三阶段点燃剩余文件柜：掩体变危险区 */
+      obstacleRects().forEach(function (r57) { destroyedRects57.push(r57); }); /* v57 点燃残骸盖缓存 */
       obstacles.slice().forEach(function (o) {
         bossZones.push({ x: o.fx * WORLD_W, y: o.fy * WORLD_H, r: 96, t: 9, tick: 0 });
       });
@@ -13597,11 +13888,11 @@ function updateBoss(e, dt, a, d, slowMul) {
       var bn3 = document.querySelector("#bossbar .bname");
       if (bn3) bn3.textContent = (e.name || "甲方爸爸") + " · 今晚必须上线版";
       /* 三阶段开场先叫一波增援压场，不给喘息 */
-      ["shooter", "bomber", "shooter"].forEach(function (tp) {
+      ["shooter", "bomber", "shooter", "chaser"].forEach(function (tp) { /* v59 三阶段开场增援 4 只 */
         portals.push({ x: clamp(e.x + rand(-320, 320), 70, WORLD_W - 70),
           y: clamp(e.y + rand(-250, 250), 70, WORLD_H - 70), type: tp, t: 0.9 });
       });
-      e.bossT = 0.7; e.citeT = Math.min(e.citeT, 3.2);
+      e.bossT = 0.55; e.citeT = Math.min(e.citeT, 2.6);
     } else {
       e.speech = "副总！过来一起改！"; e.speechT = 2.2;
       feedback("large", e.x, e.y, "#ff5d73", { parts: 0, flash: 0.03 }); /* v45 转阶段闪屏降强度 */
@@ -13617,36 +13908,45 @@ function updateBoss(e, dt, a, d, slowMul) {
         forceElite: true, deputy: true });
       portals.push({ x: clamp(e.x + rand(-320, 320), 70, WORLD_W - 70),
         y: clamp(e.y + rand(-250, 250), 70, WORLD_H - 70), type: "shooter", t: 0.9 });
-      e.bossT = 0.8;
+      e.bossT = 0.6;
     }
     return;
   }
   if (e.enrageT > 0) e.enrageT -= dt;
   if (e.banCd > 0) e.banCd -= dt;
+  if (e.cd57) for (var cd57k in e.cd57) if (e.cd57[cd57k] > 0) e.cd57[cd57k] -= dt; /* v57 新招冷却 */
+  if (e.recallT57 > 0) { e.recallT57 -= dt;
+    if (e.recallT57 <= 0 && eprojectiles.some(function (ep) { return ep.kind === "recall57"; })) {
+      bossLog("recall_return", phase); banner("￥回收！别站中间", ""); } }
   if (e.reviseCd56 > 0) e.reviseCd56 -= dt; /* v56 改需求回血冷却，防无限回 */
-  /* v49 Boss 改规则：二阶段朝令夕改倒序攻击链，三阶段截止线车道扫场 */
+  /* v59 Boss 改规则：二阶段朝令夕改倒序链（7 秒一轮+点名叠层），三阶段截止线与倒序交替 */
   if (phase >= 2) {
     bossRuleT -= dt;
     if (bossRuleT <= 0) {
-      if (phase === 2) {
-        bossRuleT = 9;
+      e.ruleFlip59 = !e.ruleFlip59;
+      if (phase === 2 || e.ruleFlip59) {
+        bossRuleT = phase >= 3 ? 8 : 7;
         if (lawN("freezereq") > 0) {
-          floater(e.x, e.y - e.r - 30, "《需求冻结》：朝令夕改被拦下！", "#7ee8d8", 16);
+          floater(e.x, e.y - e.r - 30, "🧊冻结拦下！", "#7ee8d8", 16);
           e.speech = "冻结了改不了？！"; e.speechT = 1.5;
-          citeSummon(e, "shooter", 1);
+          citeSummon(e, "shooter", 2);
         } else {
           chainOrder = chainOrder.slice().reverse();
           bossLog("chainreverse", phase);
           banner("🔀链倒序了！", "");
-          floater(player.x, player.y - 58, "🔀倒序 9s", "#ff8fa8", 18);
+          floater(player.x, player.y - 58, "🔀倒序 " + bossRuleT + "s", "#ff8fa8", 18);
           e.speech = "顺序改了！重做！"; e.speechT = 1.6;
+          e.aimedLeft += 3; e.aimedT = Math.min(e.aimedT, 0.15); /* v59 倒序同时点名，双招叠加 */
           beep(200, 0.3, "sawtooth", 0.07, 260); vibrate(25);
           renderBuild();
         }
       } else {
-        bossRuleT = 11;
+        bossRuleT = 8.5; /* v59 截止线更勤、更长更宽、双车道 */
         var laneA49 = Math.atan2(player.y - e.y, player.x - e.x);
-        strikes.push({ kind: "lane", x: e.x, y: e.y, angle: laneA49, len: 760, wid: 110, t: 1.0 });
+        strikes.push({ kind: "lane", x: e.x, y: e.y, angle: laneA49, len: 860, wid: 126, t: 0.88 });
+        var off59 = (Math.random() < 0.5 ? -1 : 1) * 190;
+        strikes.push({ kind: "lane", x: e.x - Math.sin(laneA49) * off59, y: e.y + Math.cos(laneA49) * off59,
+          angle: laneA49, len: 860, wid: 110, t: 1.04 });
         bossLog("deadlinelane", phase);
         floater(e.x, e.y - e.r - 30, "⏰截止线！", "#ff8fa8", 17);
         e.speech = "截止线到了！"; e.speechT = 1.4;
@@ -13654,13 +13954,16 @@ function updateBoss(e, dt, a, d, slowMul) {
       }
     }
   }
-  /* 自击狙连射层：独立于主招推进，预警/冲刺/螺旋期间照样点名——这就是叠层 */
-  if (e.aimedLeft > 0) {
+  /* 自击狙连射层：独立于主招推进，预警/冲刺/螺旋期间照样点名——这就是叠层（v57 激光/拿包期间暂停点名，公平读招） */
+  if (e.aimedLeft > 0 && !e.laser57 && !e.bag57) {
     e.aimedT -= dt;
     if (e.aimedT <= 0) {
-      e.aimedT = phase === 1 ? 0.15 : phase === 2 ? 0.13 : 0.115;
+      e.aimedT = phase === 1 ? 0.125 : phase === 2 ? 0.105 : 0.09; /* v59 点名连射更密 */
       e.aimedLeft--;
       bossFireAimed(e, phase);
+      if (phase >= 3 && e.aimedLeft === 0) { /* v59 三阶段点名收尾三叉，封横移 */
+        bossFireAimed(e, phase, -0.11); bossFireAimed(e, phase, 0.11);
+      }
     }
   }
   /* 延迟第二波：扇形/环形/砸包的后半招，封住第一波的安全位 */
@@ -13669,47 +13972,86 @@ function updateBoss(e, dt, a, d, slowMul) {
     dl.t -= dt;
     if (dl.t > 0) continue;
     e.delayed.splice(di, 1);
-    if (dl.kind === "fan2") {
-      bossLog("fan2", phase);
-      var fn2 = phase >= 3 ? 9 : 7, fs2 = (phase >= 3 ? 380 : 350) * ebulletMul();
+    if (dl.kind === "fan2" || dl.kind === "fan3") {
+      bossLog(dl.kind, phase);
+      var fn2 = dl.kind === "fan3" ? 11 : phase >= 3 ? 13 : phase === 2 ? 11 : 9; /* v59 扇形后续波更密 */
+      var fs2 = (phase >= 3 ? 432 : phase === 2 ? 398 : 362) * ebulletMul();
       for (var fj = 0; fj < fn2; fj++) {
-        var fa2 = dl.angle + (fj - (fn2 - 1) / 2) * 0.15 + 0.075; /* 半步错位：第一波缝里全是第二波弹 */
+        var fa2 = dl.angle + (fj - (fn2 - 1) / 2) * 0.135 + (dl.kind === "fan2" ? 0.0675 : 0); /* 半步错位：第一波缝里全是第二波弹，第三波回到原缝 */
         eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(fa2) * fs2, vy: Math.sin(fa2) * fs2,
-          r: 9, dmg: 14, life: 2.8, source: "甲方爸爸的扇形弹幕", text: "" }); /* v45 扇形伤害降，走位可活 */
+          r: 9, dmg: 15, life: 2.8, source: "甲方爸爸的扇形弹幕", text: "" });
       }
       beep(250, 0.16, "square", 0.045, -70);
-    } else if (dl.kind === "ring2") {
-      bossLog("ring2", phase);
-      /* 第二环缺口错开半步：刚才站着安全的位置现在正对弹道，必须再动一次 */
-      bossFireRing(e, phase, 20, 252 * ebulletMul(), 13, dl.angle + 6.283 / 40, ""); /* v45 */
+    } else if (dl.kind === "ring2" || dl.kind === "ring3") {
+      bossLog(dl.kind, phase);
+      /* 第二环缺口错开半步、第三环再错回来：安全位每环都换，必须连续动 */
+      bossFireRing(e, phase, 24, (dl.kind === "ring3" ? 314 : 300) * ebulletMul(), 14,
+        dl.angle + (dl.kind === "ring2" ? 6.283 / 48 : 6.283 / 24), "");
+    } else if (dl.kind === "case2") { /* v59 砸包追砸：按你当前站位再砸一轮 */
+      bossLog("case2", phase);
+      for (var c2i = 0; c2i < 3; c2i++) {
+        strikes.push({ kind: "case",
+          x: clamp(player.x + (c2i === 0 ? player.vx * 0.4 : rand(-240, 240)), 70, WORLD_W - 70),
+          y: clamp(player.y + (c2i === 0 ? player.vy * 0.4 : rand(-180, 180)), 70, WORLD_H - 70),
+          r: 90, t: 0.82 + c2i * 0.14 });
+      }
+      beep(200, 0.24, "square", 0.05, -60);
+    } else if (dl.kind === "lane2") { /* v59 车道斜十字第二道 */
+      bossLog("lane2", phase);
+      strikes.push({ kind: "lane", x: e.x, y: e.y,
+        angle: Math.atan2(player.y - e.y, player.x - e.x) + (dl.angle || 0.785),
+        len: 700, wid: 108, t: 0.72 });
+      beep(180, 0.24, "square", 0.05, -50);
+    } else if (dl.kind === "papers2") { /* v59 需求单第二发扇形 */
+      bossLog("papers2", phase);
+      var pa59 = Math.atan2(player.y - e.y, player.x - e.x);
+      for (var p2i = 0; p2i < 11; p2i++) {
+        var pfa59 = pa59 + (p2i - 5) * 0.135;
+        eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(pfa59) * 428 * ebulletMul(),
+          vy: Math.sin(pfa59) * 428 * ebulletMul(), r: 9, dmg: 15, life: 2.8,
+          source: "甲方爸爸的需求单", text: "需求" });
+      }
+      beep(260, 0.18, "square", 0.05, -70);
+    } else if (dl.kind === "recall2") { /* v59 滞留第二撒：与回收同场双层 */
+      bossLog("recall2", phase);
+      startRecall57(e, phase, Math.atan2(player.y - e.y, player.x - e.x), 9);
     }
   }
-  /* 螺旋弹幕执行段：二阶段双臂，三阶段三臂加密 */
+  /* 螺旋弹幕执行段：v59 更密更快，中途随机反转方向（变招，短句提示） */
   if (e.spiralLeft > 0) {
     e.spiralT -= dt;
     if (e.spiralT <= 0) {
-      e.spiralT = phase >= 3 ? 0.08 : 0.095; e.spiralLeft--; e.spiralAngle += phase >= 3 ? 0.52 : 0.46;
-      var spSpd = (phase >= 3 ? 258 : 238) * ebulletMul();
+      e.spiralT = phase >= 3 ? 0.062 : 0.075; e.spiralLeft--;
+      if (!e.spiralFlipped59 && e.spiralLeft <= (e.spiralTotal59 || 0) / 2 && Math.random() < 0.65) {
+        e.spiralFlipped59 = true; e.spiralDir59 = -(e.spiralDir59 || 1);
+        bossLog("spiralflip", phase); banner("🔀螺旋反转！", "");
+        e.speech = "反着改！"; e.speechT = 0.9; beep(340, 0.18, "square", 0.05, -160);
+      }
+      e.spiralAngle += (e.spiralDir59 || 1) * (phase >= 3 ? 0.56 : 0.50);
+      var spSpd = (phase >= 3 ? 300 : 276) * ebulletMul();
       var arms = phase >= 3 ? [0, 2.094, 4.189] : [0, Math.PI];
       arms.forEach(function (off) {
         var sa = e.spiralAngle + off;
-        eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(sa) * spSpd, vy: Math.sin(sa) * spSpd, r: 9, dmg: phase >= 3 ? 15 : 13, life: 3.6, source: "甲方爸爸的螺旋弹幕", text: "" }); /* v45 */
+        eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(sa) * spSpd, vy: Math.sin(sa) * spSpd, r: 9, dmg: phase >= 3 ? 16 : 14, life: 3.6, source: "甲方爸爸的螺旋弹幕", text: "" });
       });
     }
   }
+  /* v57 激光横扫 / 拿包追你：独立状态机，期间不出其它主招 */
+  if (e.laser57) { updateLaser57(e, dt, phase); return; }
+  if (e.bag57) { updateBag57(e, dt, a, d, phase, slowMul); return; }
   /* 冲刺：预警线蓄力（方向可微调但转速有限，横移/翻滚能躲）→ 执行 → 连段或恢复 */
   if (e.chargeState === 1) {
     var wantA = a, curA = Math.atan2(e.chargeVy, e.chargeVx);
     var turn = ((wantA - curA + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    var maxTurn = 1.5 * dt;
+    var maxTurn = e.bossT < 0.12 ? 0 : 1.9 * dt; /* v59 转向更跟人，但最后 0.12 秒锁方向，晚闪可躲 */
     curA += clamp(turn, -maxTurn, maxTurn);
     e.chargeVx = Math.cos(curA); e.chargeVy = Math.sin(curA);
     e.bossT -= dt;
-    if (e.bossT <= 0) { e.chargeState = 2; e.bossT = 0.55; beep(160, 0.25, "sawtooth", 0.06, 200); }
+    if (e.bossT <= 0) { e.chargeState = 2; e.bossT = 0.5; beep(160, 0.25, "sawtooth", 0.06, 200); }
     return;
   }
   if (e.chargeState === 2) {
-    var dashSpd = phase >= 3 ? 680 : phase === 2 ? 610 : 540;
+    var dashSpd = phase >= 3 ? 780 : phase === 2 ? 700 : 620; /* v59 冲刺更快 */
     e.x += e.chargeVx * dashSpd * enemySpeedMul() * slowMul * dt;
     e.y += e.chargeVy * dashSpd * enemySpeedMul() * slowMul * dt;
     if (Math.random() < dt * 30)
@@ -13717,22 +14059,23 @@ function updateBoss(e, dt, a, d, slowMul) {
         t: 0, life: 0.3, color: "#8e3324", r: 6 });
     e.bossT -= dt;
     if (e.bossT <= 0) {
-      var maxDash = phase === 1 ? 1 : phase === 2 ? 2 : 3;
-      if (phase >= 2) { /* 冲刺落点震环：偶数环缺口对你，站着安全、乱跑撞弹，紧接着点名逼动 */
+      var maxDash = phase === 1 ? 2 : phase === 2 ? 3 : 4; /* v59 冲刺连段更长 */
+      { /* v59 冲刺落点震环全阶段：偶数环缺口对你，站着安全、乱跑撞弹，紧接着点名逼动 */
         bossLog("dashring", phase);
-        bossFireRing(e, phase, phase >= 3 ? 14 : 12, 232 * ebulletMul(), 13, a, ""); /* v45 */
+        bossFireRing(e, phase, phase >= 3 ? 18 : phase === 2 ? 16 : 14, 268 * ebulletMul(), 14, a, "",
+          dashWin60 || openDashWin60()); /* v60 震环与冲刺同窗口封顶 */
       }
       if (e.dashChain + 1 < maxDash) {
-        e.dashChain++; e.chargeState = 1; e.bossT = phase >= 3 ? 0.42 : 0.48;
+        e.dashChain++; e.chargeState = 1; e.bossT = phase >= 3 ? 0.34 : 0.4;
         e.chargeVx = Math.cos(a); e.chargeVy = Math.sin(a);
         e.speech = "再改一次！"; e.speechT = 0.8;
         beep(200, 0.18, "sawtooth", 0.05, 160);
       } else {
-        e.dashChain = 0; e.chargeState = 0;
-        e.windowT = Math.max(e.windowT || 0, 0.8); /* v45 冲刺后空窗 */
-        e.bossT = phase === 1 ? bossRecovery(e, phase, 1.2, 1.55)
-          : phase === 2 ? bossRecovery(e, phase, 0.95, 1.25) : bossRecovery(e, phase, 0.75, 1.0); /* v41 冲刺后空窗缩短 */
-        if (phase >= 2) e.aimedLeft += 2; /* 冲完立刻点名，不给站定输出的空窗 */
+        e.dashChain = 0; e.chargeState = 0; dashWin60 = null; /* v60 窗口关闭，迟到震环弹仍持引用封顶 */
+        e.windowT = Math.max(e.windowT || 0, 0.55); /* v59 冲刺后空窗缩短 */
+        e.bossT = phase === 1 ? bossRecovery(e, phase, 0.72, 0.95)
+          : phase === 2 ? bossRecovery(e, phase, 0.52, 0.72) : bossRecovery(e, phase, 0.4, 0.58);
+        e.aimedLeft += phase >= 2 ? 4 : 2; /* v59 冲完立刻点名，不给站定输出的空窗 */
       }
     }
     return;
@@ -13741,39 +14084,44 @@ function updateBoss(e, dt, a, d, slowMul) {
   if (e.windup) {
     var w = e.windup;
     w.t -= dt;
-    if (w.kind === "fan" || w.kind === "lane" || w.kind === "papers" || w.kind === "aimed") {
+    if (w.kind === "fan" || w.kind === "lane" || w.kind === "papers" || w.kind === "aimed" || w.kind === "lasereye" || w.kind === "recall") {
       var wTurn = ((a - w.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      w.angle += clamp(wTurn, -0.95 * dt, 0.95 * dt); /* 预警方向跟人但跟不紧，横移有效 */
+      var wRate = w.kind === "lasereye" ? 0.55 : 1.15; /* v59 非激光预警跟踪更快（激光保持 v58 不变） */
+      w.angle += clamp(wTurn, -wRate * dt, wRate * dt); /* 预警方向跟人但跟不紧，横移有效 */
     }
-    var wMove = (w.kind === "ring" || w.kind === "spiral" || w.kind === "papers") ? 0 : 0.35;
+    var wMove = (w.kind === "ring" || w.kind === "spiral" || w.kind === "papers") ? 0 : 0.5; /* v59 预警期逼近更凶 */
     e.x += (Math.cos(a) * e.speed * wMove * slowMul + e.vx) * dt;
     e.y += (Math.sin(a) * e.speed * wMove * slowMul + e.vy) * dt;
     if (w.t > 0) return;
+    e.sweep57 = w.sweep57 || 1;
     e.windup = null;
     bossExecute(e, phase, w.kind, w.angle);
-    e.windowT = phase === 1 ? 1.0 : phase === 2 ? 0.85 : 0.7; /* v45 出招后改需求空窗：受伤+28%、不点名，走位构筑抓窗口输出 */
+    if (e.laser57 || e.bag57) return; /* v57 状态机接管，空窗在招式结束时给 */
+    e.windowT = phase === 1 ? 0.8 : phase === 2 ? 0.66 : 0.54; /* v59 空窗缩短但仍受伤+28%可抓 */
     floater(e.x, e.y - e.r - 30, "空窗！打", "#ffd98a", 16);
-    e.bossT = phase === 1 ? bossRecovery(e, phase, 1.25, 1.6)
-      : phase === 2 ? bossRecovery(e, phase, 1.0, 1.3) : bossRecovery(e, phase, 0.8, 1.05); /* v45 主招间隔拉开，空窗可读可打 */
-    /* 连招：二三阶段主招后常接一招不同层，间隔压到半秒——躲完一招立刻读下一招 */
-    if (phase >= 2 && w.kind !== "summon" && Math.random() < (phase >= 3 ? 0.65 : 0.45)) { /* v41 连招更勤 */
-      var layers = ["aimed", "ring", "fan", "case"].filter(function (k) { return k !== w.kind; });
+    e.bossT = phase === 1 ? bossRecovery(e, phase, 0.95, 1.2)
+      : phase === 2 ? bossRecovery(e, phase, 0.84, 1.05) : bossRecovery(e, phase, 0.66, 0.86); /* v59 主招间隔大幅缩短，不给喘息 */
+    /* v59 连招：全阶段主招后常接不同层（含召唤/debuff 后叠弹幕），间隔压到 0.3-0.55 秒 */
+    if (Math.random() < (phase >= 3 ? 0.72 : phase === 2 ? 0.55 : 0.25)) {
+      var layers = (phase >= 3 ? ["aimed", "ring", "fan", "case", "lane", "dash", "papers"]
+        : phase === 2 ? ["aimed", "ring", "fan", "case", "lane", "dash"]
+        : ["aimed", "fan", "case", "ring"]).filter(function (k) { return k !== w.kind; });
       e.comboNext = layers[irand(0, layers.length - 1)];
-      e.bossT = Math.min(e.bossT, phase >= 3 ? 0.5 : 0.62);
+      e.bossT = Math.min(e.bossT, phase >= 3 ? 0.38 : phase === 2 ? 0.45 : 0.6);
     }
     return;
   }
   /* 追击走位：保持压迫距离带 + 横移切角。远了压上来，贴脸后撤放环，
      躲文件柜后面就绕过来——不给风筝到天荒地老的空窗 */
   e.strafeT -= dt;
-  if (e.strafeT <= 0) { e.strafeT = rand(1.6, 2.8); e.strafeSign = Math.random() < 0.5 ? -1 : 1; }
-  var band = phase === 1 ? 345 : phase === 2 ? 315 : 290;
+  if (e.strafeT <= 0) { e.strafeT = rand(1.1, 2.0); e.strafeSign = Math.random() < 0.5 ? -1 : 1; } /* v59 横移切角更勤 */
+  var band = phase === 1 ? 322 : phase === 2 ? 292 : 268; /* v59 压迫距离带更近 */
   var los = hasLineOfSight(e.x, e.y, player.x, player.y);
-  var radial = !los ? 1.25 : d > band + 45 ? 1 : d < band - 75 ? -0.9 : 0.12;
-  var chaseSpd = e.speed * (phase === 1 ? 1.42 : phase === 2 ? 1.62 : 1.82) * /* v41 Boss 压迫移速上调 */
+  var radial = !los ? 1.25 : d > band + 45 ? 1 : d < band - 75 ? -0.75 : 0.12;
+  var chaseSpd = e.speed * (phase === 1 ? 1.58 : phase === 2 ? 1.82 : 2.05) * /* v59 Boss 压迫移速再上调 */
     (e.enrageT > 0 ? 1.3 : 1) * slowMul;
-  var mvx = Math.cos(a) * radial - Math.sin(a) * e.strafeSign * 0.72;
-  var mvy = Math.sin(a) * radial + Math.cos(a) * e.strafeSign * 0.72;
+  var mvx = Math.cos(a) * radial - Math.sin(a) * e.strafeSign * 0.85;
+  var mvy = Math.sin(a) * radial + Math.cos(a) * e.strafeSign * 0.85;
   var mvLen = Math.hypot(mvx, mvy) || 1;
   e.x += (mvx / mvLen * chaseSpd + e.vx) * dt;
   e.y += (mvy / mvLen * chaseSpd + e.vy) * dt;
@@ -13781,14 +14129,14 @@ function updateBoss(e, dt, a, d, slowMul) {
   if (e.windowT > 0) e.windowT -= dt; /* v45 输出窗口计时 */
   e.tapT -= dt;
   if (e.tapT <= 0) {
-    if (e.windowT > 0) { e.tapT = e.windowT + 0.15; } /* v45 空窗期不点名：走位构筑有完整输出窗口 */
-    else if (los && d < 860 && e.bossT > 0.3) {
+    if (e.windowT > 0) { e.tapT = e.windowT + 0.05; } /* 空窗期不点名 */
+    else if (los && d < 900 && e.bossT > 0.25) {
       var still40 = e.stillT > 1.0;
-      e.aimedLeft += (phase >= 3 ? 2 : 1) + (still40 ? 1 : 0); /* v45 站桩点名加一发，压制靠伤害递增+衰减 */
+      e.aimedLeft += (phase >= 3 ? 2 : phase === 2 ? 2 : 1) + (still40 ? 2 : 0); /* v59 常驻点名更密，站桩再加 */
       bossLog("tap", phase);
       if (still40 && Math.random() < 0.5) { e.speech = "站着不动？点名就点你！"; e.speechT = 1.1; }
-      e.tapT = (phase === 1 ? 1.55 : phase === 2 ? 1.35 : 1.15) * (still40 ? 0.80 : 1.18) * /* v45 走位点名放缓给输出窗口，站桩点名加密 */
-        (e.enrageT > 0 ? 0.65 : 1) * rand(0.85, 1.15);
+      e.tapT = (phase === 1 ? 1.35 : phase === 2 ? 1.18 : 1.0) * (still40 ? 0.72 : 1.05) * /* v59 点名层节奏全面加快 */
+        (e.enrageT > 0 ? 0.6 : 1) * rand(0.85, 1.15);
     } else e.tapT = 0.3; /* 没视线先压上来，不隔墙乱射 */
   }
   e.bossT -= dt;
@@ -13804,19 +14152,20 @@ function updateBoss(e, dt, a, d, slowMul) {
       if (qm === "lockzone" && bossLock) continue;
       if (qm === "banmod" && (disabledMod || (e.banCd || 0) > 0 ||
           !(attackChain.hit || attackChain.cont || attackChain.trig || attackChain.formMod))) continue;
-      if (qm === "summon" && adds >= 5) continue;
+      if (qm === "summon" && adds >= 7) continue; /* v59 场上可容更多护卫 */
       if (qm === "demand" && (bossDemand || demandCd56 > 0)) continue;
-      if (qm === "reviseheal" && (e.reviseT > 0 || e.hp > e.maxhp * 0.92)) continue;
+      if ((qm === "lasereye" || qm === "recall" || qm === "bagchase") && e.cd57 && e.cd57[qm] > 0) continue; /* v57 */
+      if (qm === "reviseheal" && (e.reviseT > 0 || e.hp > e.maxhp * 0.95)) continue;
       move = qm; break;
     }
   }
   if (!move && e.comboNext) { move = e.comboNext; e.comboNext = ""; }
   else if (!move) {
-    var table = phase === 1 /* v56 P1 提需求教学：无理要求+基础弹幕认招，强控少 */
-      ? [["demand", 2.2], ["fan", 2.4], ["ring", 1.8], ["dash", 2.0], ["aimed", 2.4], ["case", 1.6], ["lane", 1.2], ["smash", 1.3], ["lockzone", 1.5], ["summon", 1.2], ["debuff", 0.9]]
-      : phase === 2 /* v56 P2 改需求施压：回血读条+debuff+倒序链+禁用模块 */
-      ? [["reviseheal", 2.0], ["debuff", 1.9], ["demand", 1.8], ["fan", 2.4], ["ring", 1.9], ["dash", 2.2], ["spiral", 1.8], ["summon", 1.7], ["case", 1.8], ["lane", 1.7], ["aimed", 2.3], ["smash", 1.6], ["lockzone", 1.6], ["banmod", 1.5], ["propboom", 1.4]]
-      : [["demand", 2.0], ["reviseheal", 1.9], ["debuff", 1.9], ["fan", 2.3], ["ring", 2.0], ["dash", 2.4], ["spiral", 2.1], ["summon", 1.5], ["case", 2.0], ["lane", 2.0], ["papers", 1.9], ["aimed", 2.2], ["smash", 1.8], ["lockzone", 1.8], ["banmod", 1.5], ["propboom", 1.6]]; /* v56 P3 验收终考全招 */
+    var table = phase === 1 /* v59 P1 提需求+全招认招，节奏已不给喘息 */
+      ? [["demand", 2.2], ["fan", 2.6], ["ring", 2.0], ["dash", 2.4], ["aimed", 2.6], ["case", 1.9], ["lane", 1.5], ["smash", 1.5], ["lockzone", 1.7], ["summon", 1.5], ["debuff", 1.3], ["recall", 2.0], ["bagchase", 1.9]]
+      : phase === 2 /* v59 P2 改需求施压：回血+debuff+倒序+禁用+需求单提前登场 */
+      ? [["reviseheal", 2.2], ["debuff", 2.1], ["demand", 2.0], ["fan", 2.6], ["ring", 2.1], ["dash", 2.6], ["spiral", 2.1], ["summon", 1.9], ["case", 2.0], ["lane", 1.9], ["aimed", 2.5], ["smash", 1.8], ["lockzone", 1.8], ["banmod", 1.7], ["propboom", 1.6], ["papers", 1.3], ["lasereye", 1.9], ["recall", 2.0], ["bagchase", 2.0]]
+      : [["demand", 2.2], ["reviseheal", 2.1], ["debuff", 2.1], ["fan", 2.5], ["ring", 2.2], ["dash", 2.8], ["spiral", 2.4], ["summon", 1.7], ["case", 2.2], ["lane", 2.2], ["papers", 2.2], ["aimed", 2.4], ["smash", 2.0], ["lockzone", 2.0], ["banmod", 1.7], ["propboom", 1.8], ["lasereye", 2.0], ["recall", 2.1], ["bagchase", 2.2]]; /* v59 P3 全招高频 */
     var cand = [];
     table.forEach(function (row) {
       var kind = row[0], wt = row[1];
@@ -13827,18 +14176,22 @@ function updateBoss(e, dt, a, d, slowMul) {
       if (kind === "fan" && d > 680) wt *= 0.5;
       if (kind === "aimed" && d > 820) wt *= 0.4;
       if (kind === "aimed" && d < 200) wt *= 0.5;
-      if (kind === "summon" && adds >= 4 + (e.bossVariant === "director" ? 1 : 0)) wt = 0; /* v37 召唤的是精英护卫/分身，不再刷小怪凑数 */
+      if (kind === "summon" && adds >= 6 + (e.bossVariant === "director" ? 1 : 0)) wt = 0; /* v59 护卫上限放宽 */
       if (kind === "smash" && !obstacles.length) wt = 0; /* 没掩体可砸就不出这招 */
     if (kind === "propboom" && !mapProps.some(function (pr) { return pr.kind === "bossprop" && !pr.dead; })) wt = 0;
       if (kind === "lockzone" && bossLock) wt = 0;
       if (kind === "demand" && (bossDemand || demandCd56 > 0)) wt = 0;
-      if (kind === "reviseheal" && (e.reviseT > 0 || e.hp > e.maxhp * 0.88 || (e.reviseCd56 || 0) > 0)) wt = 0;
-      if (kind === "debuff" && Object.keys(clientDebuffs).length >= 2) wt = 0;
+      if (kind === "reviseheal" && (e.reviseT > 0 || e.hp > e.maxhp * 0.93 || (e.reviseCd56 || 0) > 0)) wt = 0;
+      if (kind === "debuff" && Object.keys(clientDebuffs).length >= 3) wt = 0; /* v59 三 debuff 可叠满 */
       if (kind === "banmod" && (disabledMod || (e.banCd || 0) > 0 ||
           !(attackChain.hit || attackChain.cont || attackChain.trig || attackChain.formMod))) wt = 0;
       if (kind === "summon" && e.bossVariant === "director") wt *= 1.8;
-      if ((kind === "spiral" || kind === "papers" || kind === "ring") && danger > 140) wt *= 0.15; /* 弹幕太密先缓，保证可读 */
+      if ((kind === "spiral" || kind === "papers" || kind === "ring") && danger > 190) wt *= 0.3; /* v59 弹幕上限放宽，仍防不可读 */
       if (kind === "case" && d > 760) wt *= 0.4;
+      if ((kind === "lasereye" || kind === "recall" || kind === "bagchase") && e.cd57 && e.cd57[kind] > 0) wt = 0; /* v57 新招冷却防连发 */
+      if (kind === "lasereye" && d > 920) wt *= 0.35;
+      if (kind === "bagchase" && d > 780) wt *= 0.45;
+      if (kind === "recall" && eprojectiles.some(function (ep) { return ep.kind === "recall57"; })) wt = 0;
       if (wt > 0) cand.push([kind, wt]);
     });
     if (!cand.length) { e.bossT = 0.5; return; }
@@ -13854,19 +14207,32 @@ function updateBoss(e, dt, a, d, slowMul) {
   var lines36 = ["这个需求很简单", "今晚就要", "改回第一版", "需求又改了！"];
   if (move === "dash") {
     bossLog("dash", phase);
+    openDashWin60(); /* v60 本次冲刺连段+震环开新窗口（≤35% 满血） */
     e.chargeState = 1; e.dashChain = 0;
     e.chargeVx = Math.cos(a); e.chargeVy = Math.sin(a);
-    e.bossT = phase === 1 ? 0.7 : phase === 2 ? 0.58 : 0.5; /* 预警与惩罚成正比 */
-    e.speech = phase >= 2 ? "改回第一版！！" : "我亲自来改！"; e.speechT = 0.9;
+    e.bossT = phase === 1 ? 0.58 : phase === 2 ? 0.48 : 0.42; /* v59 冲刺预警缩短但仍可读 */
+    if (phase >= 2 && Math.random() < 0.3) { /* v59 冲刺假动作：随机多蓄 0.28 秒骗早闪（预警线全程在） */
+      e.bossT += 0.28; bossLog("dashfeint", phase);
+      e.speech = "嗯？……改回第一版！！"; e.speechT = 1.1;
+    } else {
+      e.speech = phase >= 2 ? "改回第一版！！" : "我亲自来改！"; e.speechT = 0.9;
+    }
     beep(170, 0.22, "sawtooth", 0.055, 140);
     return;
   }
-  var windDur = { fan: phase === 1 ? 0.7 : phase === 2 ? 0.6 : 0.55, ring: 0.65, spiral: 0.85,
-    summon: 0.8, case: 0.6, lane: 0.8, papers: 0.9, aimed: 0.55,
-    smash: 0.9, lockzone: 0.85, banmod: 1.25, propboom: 0.9,
-    demand: 1.0, reviseheal: 0.9, debuff: 0.9 }[move]; /* 强控招预警更长，给反应时间 */
+  var windDur = { fan: phase === 1 ? 0.62 : phase === 2 ? 0.52 : 0.46, ring: 0.58, spiral: 0.72,
+    summon: 0.68, case: 0.52, lane: 0.68, papers: 0.75, aimed: 0.48,
+    smash: 0.78, lockzone: 0.72, banmod: 1.05, propboom: 0.78,
+    demand: 0.85, reviseheal: 0.78, debuff: 0.75,
+    lasereye: 0.9, recall: 0.68, bagchase: 0.45 }[move]; /* v59 预警全面缩短但≥0.45 秒公平可读；激光保持 v58 的 0.9 秒不变 */
+  /* v59 双招叠加：P2/P3 主招预警期常有点名层同场（激光/拿包/滞留读招期不叠，保证公平） */
+  if (phase >= 2 && move !== "lasereye" && move !== "bagchase" && move !== "recall" &&
+      move !== "aimed" && Math.random() < (phase >= 3 ? 0.42 : 0.28)) {
+    e.aimedLeft += phase >= 3 ? 3 : 2; e.aimedT = Math.min(e.aimedT, 0.12);
+  }
   if (e.enrageT > 0) windDur *= 0.9;
-  e.windup = { kind: move, t: windDur, dur: windDur, angle: a };
+  e.windup = { kind: move, t: windDur, dur: windDur, angle: a,
+    sweep57: Math.random() < 0.5 ? -1 : 1 }; /* v57 激光横扫方向预警期就定，扇区先亮 */
   e.speech = move === "summon" ? "叫增援！今晚一起加班！"
     : move === "case" ? "公文包里全是需求！"
     : move === "lane" ? "需求排成一条道！"
@@ -13879,6 +14245,9 @@ function updateBoss(e, dt, a, d, slowMul) {
     : move === "demand" ? "我有个小小的要求……"
     : move === "reviseheal" ? "等一下，需求改一下！"
     : move === "debuff" ? "这个锅，你背一下！"
+    : move === "lasereye" ? "眼睛都给我瞪大了！激光！"
+    : move === "recall" ? "预算先撒出去……"
+    : move === "bagchase" ? "拿包追你！别跑！"
     : lines36[irand(0, lines36.length - 1)];
   e.speechT = 1.5;
   beep(move === "papers" || move === "spiral" ? 240 : move === "case" || move === "lane" ? 190
@@ -13889,130 +14258,170 @@ function bossExecute(e, phase, kind, angle) {
   bossLog(kind, phase); /* v56 demand/debuff 在各自函数内另记细分日志 */
   var a = angle;
   if (kind === "aimed") { /* 自击狙连射：逼你持续变向 */
-    e.aimedLeft += phase === 1 ? 5 : phase === 2 ? 6 : 7; /* v41 点名连射加长 */
+    e.aimedLeft += phase === 1 ? 6 : phase === 2 ? 8 : 10; /* v59 点名连射更长 */
     e.aimedT = 0;
-  } else if (kind === "fan") { /* 扇形弹幕 + 延迟半步错位第二波 */
-    var fn = phase === 1 ? 7 : phase === 2 ? 9 : 11;
-    var fSpd = (phase === 1 ? 335 : phase === 2 ? 365 : 395) * ebulletMul();
+  } else if (kind === "fan") { /* v59 扇形三波：半步错位+第三波回缝，密度速度全升 */
+    var fn = phase === 1 ? 9 : phase === 2 ? 12 : 15;
+    var fSpd = (phase === 1 ? 378 : phase === 2 ? 412 : 448) * ebulletMul();
     for (var fi = 0; fi < fn; fi++) {
-      var fa = a + (fi - (fn - 1) / 2) * 0.15;
+      var fa = a + (fi - (fn - 1) / 2) * 0.135;
       eprojectiles.push({ x: e.x, y: e.y, vx: Math.cos(fa) * fSpd, vy: Math.sin(fa) * fSpd,
-        r: 9, dmg: phase >= 3 ? 16 : 14, life: 2.8, source: "甲方爸爸的扇形弹幕", text: "" }); /* v45 */
+        r: 9, dmg: phase >= 3 ? 17 : phase === 2 ? 16 : 15, life: 2.8, source: "甲方爸爸的扇形弹幕", text: "" });
     }
-    if (phase >= 2) e.delayed.push({ t: 0.5, kind: "fan2", angle: a });
+    e.delayed.push({ t: phase >= 3 ? 0.42 : 0.5, kind: "fan2", angle: a }); /* v59 一阶段也有第二波 */
+    if (phase >= 3) e.delayed.push({ t: 0.88, kind: "fan3", angle: a });
     beep(260, 0.18, "square", 0.05, -70);
-  } else if (kind === "ring" || kind === "papers") { /* 偶数环封走位；papers=环+点名+砸包全叠 */
-    var rn = (phase === 1 ? 16 : phase === 2 ? 20 : 24) + (e.bossVariant === "chairman" ? 4 : 0);
-    var rSpd = (phase === 1 ? 238 : phase === 2 ? 252 : 268) * ebulletMul();
-    bossFireRing(e, phase, rn, rSpd, 13, a, kind === "papers" ? "需求" : ""); /* v45 */
-    if (phase >= 3 && kind === "ring") e.delayed.push({ t: 0.55, kind: "ring2", angle: a });
+  } else if (kind === "ring" || kind === "papers") { /* v59 偶数环更密更快+多环错位；papers=环+点名+砸包+第二发全叠 */
+    var rn = (phase === 1 ? 20 : phase === 2 ? 24 : 28) + (e.bossVariant === "chairman" ? 4 : 0);
+    var rSpd = (phase === 1 ? 272 : phase === 2 ? 292 : 314) * ebulletMul();
+    bossFireRing(e, phase, rn, rSpd, phase >= 3 ? 15 : 14, a, kind === "papers" ? "需求" : "");
+    if (kind === "ring" && phase >= 2) e.delayed.push({ t: 0.48, kind: "ring2", angle: a }); /* v59 二阶段起第二环 */
+    if (kind === "ring" && phase >= 3) e.delayed.push({ t: 0.96, kind: "ring3", angle: a });
     if (kind === "papers") {
-      e.aimedLeft += 4; e.aimedT = Math.min(e.aimedT, 0.25); /* 环封走位的同时点名逼动 */
-      for (var pc = 0; pc < 2; pc++) {
+      e.aimedLeft += 7; e.aimedT = Math.min(e.aimedT, 0.2); /* 环封走位的同时点名逼动 */
+      for (var pc = 0; pc < 4; pc++) { /* v59 砸包 4 落点封走位 */
+        var pca59 = pc * 1.571 + rand(-0.4, 0.4), pcr59 = pc === 0 ? 0 : rand(150, 260);
         strikes.push({ kind: "case",
-          x: clamp(player.x + (pc === 0 ? 0 : rand(-240, 240)), 70, WORLD_W - 70),
-          y: clamp(player.y + (pc === 0 ? 0 : rand(-180, 180)), 70, WORLD_H - 70),
-          r: 82, t: 1.0 + pc * 0.25 });
+          x: clamp(player.x + Math.cos(pca59) * pcr59, 70, WORLD_W - 70),
+          y: clamp(player.y + Math.sin(pca59) * pcr59, 70, WORLD_H - 70),
+          r: 90, t: 0.85 + pc * 0.16 });
       }
+      e.delayed.push({ t: 0.9, kind: "papers2", angle: a }); /* v59 需求单第二发扇形 */
       feedback("medium", e.x, e.y, "#a83a26", { parts: 0 });
     }
   } else if (kind === "spiral") {
-    e.spiralLeft = phase >= 3 ? 26 : 20; e.spiralT = 0; e.spiralAngle = rand(0, 6.283);
+    e.spiralLeft = e.spiralTotal59 = phase >= 3 ? 40 : 30; /* v59 螺旋更长 */
+    e.spiralT = 0; e.spiralAngle = rand(0, 6.283);
+    e.spiralDir59 = Math.random() < 0.5 ? -1 : 1; e.spiralFlipped59 = false;
     beep(300, 0.25, "square", 0.05, 240);
-  } else if (kind === "summon") { /* v37 召唤改逻辑：精英护卫贴身冲锋 + 需求单分身远程点射，不刷普通小怪凑数 */
+  } else if (kind === "summon") { /* v59 召唤更多：精英护卫+分身，传送门更快、落点更近 */
     var guards = phase >= 3
-      ? [{ type: "tank", guard: "乙方护卫" }, { type: "shooter", guard: "分身" }, { type: "shooter", guard: "分身" }]
+      ? [{ type: "tank", guard: "乙方护卫" }, { type: "shooter", guard: "分身" }, { type: "shooter", guard: "分身" }, { type: "chaser", guard: "乙方护卫" }]
       : phase === 2
-      ? [{ type: "tank", guard: "乙方护卫" }, { type: "shooter", guard: "分身" }]
-      : [{ type: "chaser", guard: "乙方护卫" }, { type: "shooter", guard: "分身" }];
+      ? [{ type: "tank", guard: "乙方护卫" }, { type: "shooter", guard: "分身" }, { type: "chaser", guard: "乙方护卫" }]
+      : [{ type: "chaser", guard: "乙方护卫" }, { type: "shooter", guard: "分身" }, { type: "chaser", guard: "乙方护卫" }];
     if (e.bossVariant === "director") guards.push({ type: "shooter", guard: "分身" });
     guards.forEach(function (gd, gi) {
       var ga = (gi / guards.length) * 6.283 + rand(-0.4, 0.4);
-      portals.push({ x: clamp(e.x + Math.cos(ga) * 240, 80, WORLD_W - 80),
-        y: clamp(e.y + Math.sin(ga) * 200, 80, WORLD_H - 80),
-        type: gd.type, t: 0.9, forceElite: true, guard: gd.guard });
+      portals.push({ x: clamp(e.x + Math.cos(ga) * 215, 80, WORLD_W - 80),
+        y: clamp(e.y + Math.sin(ga) * 180, 80, WORLD_H - 80),
+        type: gd.type, t: 0.65, forceElite: true, guard: gd.guard });
     });
     e.speech = "乙方护卫！分身！都给我上！"; e.speechT = 1.6;
     beep(200, 0.24, "square", 0.05, 120);
-  } else if (kind === "case") { /* 地面预警圈砸公文包：砸完留需求堆危险区 */
-    var cn = phase >= 3 ? 4 : 3;
+  } else if (kind === "case") { /* v59 砸包：预判落点+环绕封位+追砸第二轮，砸完留需求堆 */
+    var cn = phase >= 3 ? 6 : phase === 2 ? 5 : 4;
     for (var ci3 = 0; ci3 < cn; ci3++) {
+      var ca59 = ci3 * 6.283 / Math.max(1, cn - 1) + rand(-0.35, 0.35), cr59 = ci3 === 0 ? 0 : rand(155, 265);
       strikes.push({ kind: "case",
-        x: clamp(player.x + (ci3 === 0 ? 0 : rand(-280, 280)), 70, WORLD_W - 70),
-        y: clamp(player.y + (ci3 === 0 ? 0 : rand(-200, 200)), 70, WORLD_H - 70),
-        r: 82, t: 0.95 + ci3 * 0.18 });
+        x: clamp(player.x + player.vx * 0.45 + Math.cos(ca59) * cr59, 70, WORLD_W - 70),
+        y: clamp(player.y + player.vy * 0.45 + Math.sin(ca59) * cr59, 70, WORLD_H - 70),
+        r: 94, t: 0.82 + ci3 * 0.13 });
     }
+    if (phase >= 2) e.delayed.push({ t: 1.05, kind: "case2", angle: a }); /* v59 追砸 */
     beep(200, 0.3, "square", 0.06, -80);
-  } else if (kind === "lane") { /* 需求车道：长条预警压缩安全区 */
-    strikes.push({ kind: "lane", x: e.x, y: e.y, angle: a, len: 640, wid: phase >= 3 ? 112 : 104, t: 0.8 });
-    if (phase >= 3 && Math.random() < 0.7) /* 三阶段车道常成十字，留对角缝 */
-      strikes.push({ kind: "lane", x: e.x, y: e.y, angle: a + Math.PI / 2, len: 520, wid: 96, t: 1.0 });
-    else if (phase === 2 && Math.random() < 0.35) { /* 二阶段平行双车道，中间留一条缝 */
-      var off = (Math.random() < 0.5 ? -1 : 1) * 185;
+  } else if (kind === "lane") { /* v59 需求车道更长更宽落更快，双道/十字/斜十字变招 */
+    strikes.push({ kind: "lane", x: e.x, y: e.y, angle: a, len: 760, wid: phase >= 3 ? 128 : 118, t: 0.72 });
+    if (phase >= 3) { /* 三阶段十字+延迟斜十字，留对角缝 */
+      strikes.push({ kind: "lane", x: e.x, y: e.y, angle: a + Math.PI / 2, len: 620, wid: 108, t: 0.9 });
+      e.delayed.push({ t: 0.85, kind: "lane2", angle: (Math.random() < 0.5 ? -1 : 1) * 0.785 });
+    } else if (Math.random() < (phase === 2 ? 0.75 : 0.3)) { /* 平行双车道，中间留一条缝 */
+      var off = (Math.random() < 0.5 ? -1 : 1) * 175;
       strikes.push({ kind: "lane", x: e.x - Math.sin(a) * off, y: e.y + Math.cos(a) * off,
-        angle: a, len: 640, wid: 104, t: 0.95 });
+        angle: a, len: 760, wid: 112, t: 0.86 });
     }
     beep(180, 0.28, "square", 0.06, -60);
-  } else if (kind === "smash") { /* v37 砸场子：砸毁离玩家最近的掩体文件柜，场地越打越开阔 */
-    var bestObs = null, bestOd = 1e18;
-    obstacles.forEach(function (o) {
-      var od = dist2(o.fx * WORLD_W, o.fy * WORLD_H, player.x, player.y);
-      if (od < bestOd) { bestOd = od; bestObs = o; }
+  } else if (kind === "smash") { /* v59 砸场子：二阶段起连砸两个柜子，场地越打越开阔 */
+    var obsSorted59 = obstacles.slice().sort(function (o1, o2) {
+      return dist2(o1.fx * WORLD_W, o1.fy * WORLD_H, player.x, player.y) -
+        dist2(o2.fx * WORLD_W, o2.fy * WORLD_H, player.x, player.y);
     });
-    if (bestObs) {
-      strikes.push({ kind: "smash", x: bestObs.fx * WORLD_W, y: bestObs.fy * WORLD_H,
-        r: 118, t: 0.9, obsRef: bestObs });
-      floater(bestObs.fx * WORLD_W, bestObs.fy * WORLD_H - 70, "甲方要砸这柜子！", "#ff8fa8", 17);
+    var smashN59 = phase >= 2 ? Math.min(2, obsSorted59.length) : Math.min(1, obsSorted59.length);
+    for (var smi2 = 0; smi2 < smashN59; smi2++) {
+      var so59 = obsSorted59[smi2];
+      strikes.push({ kind: "smash", x: so59.fx * WORLD_W, y: so59.fy * WORLD_H,
+        r: 138, t: 0.78 + smi2 * 0.22, obsRef: so59 });
     }
+    if (smashN59) floater(obsSorted59[0].fx * WORLD_W, obsSorted59[0].fy * WORLD_H - 70, "⚠要砸柜子！", "#ff8fa8", 17);
     beep(120, 0.35, "sawtooth", 0.07, -50);
-  } else if (kind === "propboom") { /* v49 甲方利用场景：砸爆离玩家最近的打印机/咖啡机 */
-    var bestProp49 = null, bestPd49 = 1e18;
-    mapProps.forEach(function (pr) {
-      if (pr.kind !== "bossprop" || pr.dead) return;
-      var pd49 = dist2(pr.x, pr.y, player.x, player.y);
-      if (pd49 < bestPd49) { bestPd49 = pd49; bestProp49 = pr; }
-    });
-    if (bestProp49) {
-      strikes.push({ kind: "propboom", x: bestProp49.x, y: bestProp49.y, r: 150, t: 0.95, propRef: bestProp49 });
-      floater(bestProp49.x, bestProp49.y - 64,
-        "甲方要砸爆" + (bestProp49.sub === "coffee" ? "咖啡机" : "打印机") + "！离远点或抢先打爆", "#ff8fa8", 16);
+  } else if (kind === "propboom") { /* v59 砸爆场景道具：范围更大落更快，三阶段连爆两个 */
+    var props59 = mapProps.filter(function (pr) { return pr.kind === "bossprop" && !pr.dead; })
+      .sort(function (p1, p2) { return dist2(p1.x, p1.y, player.x, player.y) - dist2(p2.x, p2.y, player.x, player.y); });
+    var propN59 = phase >= 3 ? Math.min(2, props59.length) : Math.min(1, props59.length);
+    for (var ppi59 = 0; ppi59 < propN59; ppi59++) {
+      strikes.push({ kind: "propboom", x: props59[ppi59].x, y: props59[ppi59].y,
+        r: 168, t: 0.8 + ppi59 * 0.25, propRef: props59[ppi59] });
     }
+    if (propN59) floater(props59[0].x, props59[0].y - 64, "⚠要砸爆了！", "#ff8fa8", 16);
     beep(140, 0.35, "sawtooth", 0.07, -50);
   } else if ((kind === "lockzone" || kind === "banmod") && lawN("freezereq") > 0) { /* v49 需求冻结：改规则招式作废 */
     e.speech = "需求冻结？！我……叫人！"; e.speechT = 1.6;
-    floater(e.x, e.y - e.r - 30, "《需求冻结》生效：甲方改不了规则！", "#7ee8d8", 17);
-    citeSummon(e, "shooter", 1);
+    floater(e.x, e.y - e.r - 30, "🧊冻结生效！", "#7ee8d8", 17);
+    citeSummon(e, "shooter", 2);
     beep(880, 0.16, "triangle", 0.06, 220);
-  } else if (kind === "lockzone") { /* v37 需求锁定区：圈里改需求，出圈扣血——强行控制走位范围 */
-    bossLock = { x: clamp(player.x, 240, WORLD_W - 240), y: clamp(player.y, 240, WORLD_H - 240),
-      r: 215, t: 6.5, tick: 0 };
+  } else if (kind === "lockzone") { /* v59 需求锁定区更小更久，圆心偏向甲方把你压到圈边+点名叠层 */
+    bossLock = { x: clamp(player.x + (e.x - player.x) * 0.15, 220, WORLD_W - 220),
+      y: clamp(player.y + (e.y - player.y) * 0.15, 220, WORLD_H - 220),
+      r: 188, t: 8, max59: 8, tick: 0 };
+    e.aimedLeft += 3; e.aimedT = Math.min(e.aimedT, 0.15);
     banner("🔒别出圈！", "");
     beep(440, 0.3, "square", 0.06, -220);
     vibrate(25);
+  } else if (kind === "lasereye") { /* v58 激光眼快扫：扇区 2.35/2.6rad、1.05/1.1 秒扫完（扫速约 v57 的 2.6 倍），
+       起扫点偏在玩家前方 0.6rad——站着挪躲不开，必须提前出扇区或翻滚穿束；毁场毁怪，方向已在预警扇区亮明 */
+    var sweepTotal58 = phase >= 3 ? 2.6 : 2.35;
+    var sweepDur58 = phase >= 3 ? 1.1 : 1.05;
+    var sweepDir58 = e.sweep57 || 1;
+    e.laser57 = { t: sweepDur58, dur: sweepDur58,
+      angle: a - sweepDir58 * 0.6, dir: sweepDir58, rate: sweepTotal58 / sweepDur58,
+      hitCd: 0, sfxT: 0, scorchT58: 0, hitSet: {}, stats: { obs: 0, props: 0, mobs: 0, playerHits: 0 } };
+    e.cd57.lasereye = 15;
+    e.speech = "资本的目光！都给我化掉！"; e.speechT = 1.6;
+    banner("👁激光！离扇区", "");
+    beep(1500, 0.3, "sawtooth", 0.07, -700); vibrate(28);
+  } else if (kind === "recall") { /* v59 弹幕滞留回收：冷却更短，三阶段第二撒与回收同场 */
+    e.cd57.recall = 9;
+    startRecall57(e, phase, a);
+    if (phase >= 3) e.delayed.push({ t: 0.95, kind: "recall2", angle: a });
+  } else if (kind === "bagchase") { /* v59 拿包追你骗闪避：冷却更短 */
+    e.cd57.bagchase = 10.5;
+    e.bag57 = { stage: "chase", t: 0, dur: 0, r: 322, angle: a, heading58: a, feint: false, variant: "" }; /* v58 大斩半径 238→322 */
+    e.speech = "公文包里是斩击！站住！"; e.speechT = 1.5;
+    banner("💼快追！别早闪", "");
+    beep(190, 0.26, "sawtooth", 0.06, 170); vibrate(24);
   } else if (kind === "demand") { /* v56 无理要求 */
     startDemand56(e, phase);
-  } else if (kind === "reviseheal") { /* v56 改需求回血读条：3.2 秒，打够 4% 最大血量打断 */
-    e.reviseT = 3.2; e.reviseDmg = 0; e.reviseCd56 = 18;
+  } else if (kind === "reviseheal") { /* v59 改需求回血读条：2.6 秒回 8.5%，打够 3.4% 打断，读条有点名护法 */
+    e.reviseT = 2.6; e.reviseMax59 = 2.6; e.reviseDmg = 0; e.reviseCd56 = 14;
+    if (phase >= 2) { e.aimedLeft += 3; e.aimedT = Math.min(e.aimedT, 0.2); }
     banner("📝改需求！集火打断", "");
     e.speech = "改回第一版，血也改回去！"; e.speechT = 2.0;
     beep(260, 0.4, "sawtooth", 0.06, 180); vibrate(25);
-  } else if (kind === "debuff") { /* v56 负面状态轮换：加班/降薪/背锅 */
+  } else if (kind === "debuff") { /* v59 负面状态轮换：加班/降薪/背锅，二三阶段常双上 */
     var dids56 = ["overtime", "salarycut", "scapegoat"];
     var did56 = dids56[debuffCycle56 % 3]; debuffCycle56++;
-    if (debuffOn(did56)) did56 = dids56[debuffCycle56 % 3];
+    if (debuffOn(did56)) { did56 = dids56[debuffCycle56 % 3]; debuffCycle56++; }
     applyClientDebuff(did56, phase);
+    if (phase >= 2 && Math.random() < (phase >= 3 ? 0.6 : 0.35)) {
+      var did2_59 = dids56.filter(function (x) { return x !== did56 && !debuffOn(x); })[0];
+      if (did2_59) applyClientDebuff(did2_59, phase); /* v59 双 debuff 叠加 */
+    }
     e.speech = did56 === "overtime" ? "今晚加班！攻速给我慢下来！" : did56 === "salarycut" ? "降薪！工资先扣了！" : "这锅你背！怪疼你也疼！";
     e.speechT = 1.8;
-  } else if (kind === "banmod") { /* v37 改规则：临时禁用一个攻击链模块 8 秒，预警已给足 */
+  } else if (kind === "banmod") { /* v59 改规则：禁用模块 11 秒、冷却更短，三阶段再叠一个 debuff */
     var slots = ["hit", "cont", "trig", "formMod"].filter(function (sl) { return attackChain[sl]; });
     if (slots.length) {
       var bslot = slots[irand(0, slots.length - 1)];
       var bmod = chainModById(attackChain[bslot]);
-      disabledMod = { slot: bslot, id: attackChain[bslot], t: 8 };
+      disabledMod = { slot: bslot, id: attackChain[bslot], t: 11 };
       refreshFormModStats();
-      e.banCd = 16;
+      e.banCd = 13;
+      if (phase >= 3) { /* v59 禁用+debuff 双招叠加 */
+        var bd59 = ["overtime", "salarycut", "scapegoat"].filter(function (x) { return !debuffOn(x); })[0];
+        if (bd59) applyClientDebuff(bd59, phase);
+      }
       banner("🚫模块禁用！", "");
-      floater(player.x, player.y - 56, "🚫" + (bmod ? bmod.name : "模块") + " 8s", "#ff8fa8", 18);
+      floater(player.x, player.y - 56, "🚫" + (bmod ? bmod.name : "模块") + " 11s", "#ff8fa8", 18);
       beep(150, 0.4, "sawtooth", 0.08, 90);
       vibrate(30);
       renderBuild();
@@ -16097,6 +16506,27 @@ function drawEnemyProjectiles(vx0, vx1, vy0, vy1, now) {
     ctx.strokeStyle = "rgba(43,30,18,.30)"; ctx.lineWidth = 2.6;
     ctx.beginPath(); ctx.moveTo(p.x - ux * 29, p.y - uy * 29);
     ctx.lineTo(p.x - ux * 40, p.y - uy * 40); ctx.stroke();
+    if (p.kind === "recall57") { /* v57 滞留￥弹：金币+红圈，滞留脉动、回收前闪烁+连线甲方 */
+      var hang57 = p.stage57 === "hang", ret57 = p.stage57 === "return";
+      var warn57 = hang57 && p.t57 > p.hangDur57 - 0.38;
+      if ((warn57 || ret57) && bossRef && bossRef.hp > 0) {
+        ctx.strokeStyle = warn57 ? "rgba(232,163,60,.55)" : "rgba(232,163,60,.30)";
+        ctx.lineWidth = warn57 ? 2.6 : 3.4; ctx.setLineDash([7, 7]); ctx.lineDashOffset = -now / 12;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(bossRef.x, bossRef.y - 30); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      var pr57 = 13 + (hang57 ? Math.sin(now / 110 + p.seed57 * 5) * 2.2 : 0) + (warn57 && Math.floor(now / 90) % 2 ? 2.4 : 0);
+      ctx.save(); ctx.translate(p.x, p.y);
+      ctx.strokeStyle = warn57 ? "#ff5d3a" : "#a8231a"; ctx.lineWidth = warn57 ? 4.2 : 3.2;
+      ctx.beginPath(); ctx.arc(0, 0, pr57 + 5, 0, 6.283); ctx.stroke();
+      if (hang57) { ctx.strokeStyle = "rgba(232,163,60,.65)"; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(0, 0, pr57 + 11 + Math.sin(now / 150 + p.seed57) * 3, 0, 6.283); ctx.stroke(); }
+      ctx.fillStyle = "#d9ae4a";
+      inkEllipsePath(0, 0, pr57, pr57, p.seed57 * 9, 0.9); ctx.fill(); inkStroke(2.6);
+      ctx.fillStyle = "#7a2e22"; ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("￥", 0, 1);
+      ctx.restore(); return;
+    }
     if (p.kind === "pot") { /* 甩锅的锅：黑铁锅+印章红圈+墨线，不再亮白描边 */
       ctx.save(); ctx.translate(p.x, p.y);
       ctx.strokeStyle = "#8e2f1e"; ctx.lineWidth = 3.2;
@@ -16272,8 +16702,90 @@ function draw(now) {
     ctx.setLineDash([16, 9]); ctx.lineDashOffset = -now / 18;
     ctx.beginPath(); ctx.arc(lk.x, lk.y, lk.r, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
     ctx.strokeStyle = "rgba(122,46,34," + (0.8 * lkFade) + ")"; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(lk.x, lk.y, lk.r * clamp(lk.t / 6.5, 0, 1), 0, 6.283); ctx.stroke();
+    ctx.beginPath(); ctx.arc(lk.x, lk.y, lk.r * clamp(lk.t / (lk.max59 || 8), 0, 1), 0, 6.283); ctx.stroke();
     hazardLabel("🔒别出圈 " + Math.ceil(lk.t) + "s", lk.x, lk.y - lk.r - 16);
+  }
+  /* v58 激光焦痕：扫过的地面整片焦黑，持续可见 */
+  if (laserScorch58.length) {
+    ctx.lineCap = "round";
+    laserScorch58.forEach(function (sc58) {
+      var scx = Math.cos(sc58.a), scy = Math.sin(sc58.a);
+      ctx.strokeStyle = "rgba(22,13,8,.20)"; ctx.lineWidth = 80;
+      ctx.beginPath(); ctx.moveTo(sc58.x + scx * 66, sc58.y + scy * 66);
+      ctx.lineTo(sc58.x + scx * 1520, sc58.y + scy * 1520); ctx.stroke();
+      ctx.strokeStyle = "rgba(8,5,3,.30)"; ctx.lineWidth = 40;
+      ctx.beginPath(); ctx.moveTo(sc58.x + scx * 66, sc58.y + scy * 66);
+      ctx.lineTo(sc58.x + scx * 1520, sc58.y + scy * 1520); ctx.stroke();
+    });
+  }
+  /* v57/v58 掩体/道具残骸：盖住地面缓存旧柜子，焦黑底+碎块+歪倒残片（激光切/砸毁/点燃后） */
+  destroyedRects57.forEach(function (r57) {
+    ctx.fillStyle = theme.floor || "#4a3626";
+    ctx.fillRect(r57.x - 3, r57.y - 3, r57.w + 6, r57.h + 6);
+    ctx.fillStyle = "rgba(16,9,5,.78)"; /* 焦黑底 */
+    inkEllipsePath(r57.x + r57.w / 2, r57.y + r57.h / 2, r57.w * 0.72, r57.h * 0.58, r57.x * 0.1, 4); ctx.fill();
+    ctx.fillStyle = "rgba(60,32,14,.65)";
+    inkEllipsePath(r57.x + r57.w / 2, r57.y + r57.h / 2, r57.w * 0.46, r57.h * 0.36, r57.y * 0.1, 3); ctx.fill();
+    /* 碎块：确定性散布的歪斜残片 */
+    for (var db58 = 0; db58 < 7; db58++) {
+      var dseed58 = Math.sin(r57.x * 0.37 + r57.y * 0.53 + db58 * 2.39);
+      var dseed58b = Math.cos(r57.x * 0.21 - r57.y * 0.41 + db58 * 1.71);
+      ctx.save();
+      ctx.translate(r57.x + r57.w / 2 + dseed58 * r57.w * 0.52, r57.y + r57.h / 2 + dseed58b * r57.h * 0.44);
+      ctx.rotate(dseed58 * 1.4);
+      ctx.fillStyle = db58 % 3 === 0 ? "#3a2c1e" : db58 % 3 === 1 ? "#5a4630" : "#2b2016";
+      inkRectPath(-13 - Math.abs(dseed58b) * 10, -6, 26 + Math.abs(dseed58) * 20, 12, r57.x * 0.05 + db58, 1.4);
+      ctx.fill(); inkStroke(2);
+      ctx.restore();
+    }
+    /* 裂纹 + 余烬点 */
+    ctx.strokeStyle = "rgba(10,6,3,.9)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+    inkLinePath(r57.x + 4, r57.y + r57.h - 6, r57.x + r57.w * 0.5, r57.y + 8, r57.y * 0.1, 2); ctx.stroke();
+    inkLinePath(r57.x + r57.w * 0.5, r57.y + 8, r57.x + r57.w - 4, r57.y + r57.h - 12, r57.x * 0.13, 2); ctx.stroke();
+    ctx.fillStyle = "rgba(232,120,50,.85)";
+    for (var em58 = 0; em58 < 5; em58++) {
+      var eseed58 = Math.sin(r57.y * 0.61 + em58 * 2.83);
+      ctx.beginPath();
+      ctx.arc(r57.x + r57.w / 2 + eseed58 * r57.w * 0.4,
+        r57.y + r57.h / 2 + Math.cos(r57.x * 0.31 + em58 * 1.97) * r57.h * 0.3, 2.6, 0, 6.283);
+      ctx.fill();
+    }
+    ctx.fillStyle = "rgba(244,233,203,.8)"; /* 烧剩的纸 */
+    ctx.save(); ctx.translate(r57.x + r57.w / 2, r57.y + r57.h / 2); ctx.rotate(0.3);
+    inkRectPath(-14, -9, 28, 18, r57.y * 0.07, 1.2); ctx.fill(); inkStroke(1.8);
+    ctx.restore();
+  });
+  /* v57 拿包斩击范围圈：巨大红圈=斩击范围，压力段边缘变实线=真斩信号 */
+  if (bossRef && bossRef.hp > 0 && bossRef.bag57) {
+    var bg57 = bossRef.bag57;
+    var showR57 = bg57.stage === "variant_slashwind" ? bg57.r2
+      : (bg57.stage === "chase" || bg57.stage === "pressure" || bg57.stage === "feint") ? bg57.r : 0; /* v59 假动作期红圈照常可见 */
+    if (showR57) {
+      var final57 = (bg57.stage === "pressure" && bg57.t > bg57.dur - 0.18) ||
+        (bg57.stage === "variant_slashwind" && bg57.t > bg57.dur - 0.15);
+      var inR57 = dist2(player.x, player.y, bossRef.x, bossRef.y) < showR57 * showR57;
+      ctx.fillStyle = final57 ? "rgba(216,64,42,.30)" : inR57 ? "rgba(168,58,38,.20)" : "rgba(168,58,38,.11)";
+      ctx.beginPath(); ctx.arc(bossRef.x, bossRef.y, showR57, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = final57 ? "#ff4a2a" : "#c1271b";
+      ctx.lineWidth = final57 ? 6 : 4;
+      if (!final57) { ctx.setLineDash([16, 9]); ctx.lineDashOffset = -now / 14; }
+      ctx.beginPath(); ctx.arc(bossRef.x, bossRef.y, showR57, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+      if (bg57.stage === "pressure") { /* 收缩判定环：环碰到边缘就斩 */
+        ctx.strokeStyle = "rgba(255,217,138,.95)"; ctx.lineWidth = 3.4;
+        ctx.beginPath(); ctx.arc(bossRef.x, bossRef.y, Math.max(6, showR57 * clamp(bg57.t / bg57.dur, 0, 1)), 0, 6.283); ctx.stroke();
+      }
+      hazardLabel(final57 ? "斩！！" : inR57 ? "💼圈内！跑出去" : "💼斩击范围",
+        bossRef.x, bossRef.y - showR57 - 16);
+    }
+    if (bg57.stage === "variant_warn" && bg57.variant === "dash") { /* 变招冲刺预警线 */
+      ctx.strokeStyle = "rgba(255,74,42,.9)"; ctx.lineWidth = 5; ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -now / 10;
+      ctx.beginPath(); ctx.moveTo(bossRef.x, bossRef.y);
+      ctx.lineTo(bossRef.x + Math.cos(bg57.angle) * 380, bossRef.y + Math.sin(bg57.angle) * 380);
+      ctx.stroke(); ctx.setLineDash([]);
+      hazardLabel("⚠追打来了！横移", bossRef.x + Math.cos(bg57.angle) * 210,
+        bossRef.y + Math.sin(bg57.angle) * 210 - 18);
+    }
   }
   /* v56 无理要求验收圈 / 改需求读条环 */
   if (bossDemand && bossDemand.kind === "circle") {
@@ -16289,9 +16801,9 @@ function draw(now) {
   if (bossRef && bossRef.hp > 0 && bossRef.reviseT > 0) {
     var rb56 = bossRef;
     ctx.strokeStyle = "rgba(255,143,168,.95)"; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(rb56.x, rb56.y, rb56.r + 22, -1.57, -1.57 + 6.283 * clamp(1 - rb56.reviseT / 3.2, 0, 1)); ctx.stroke();
+    ctx.beginPath(); ctx.arc(rb56.x, rb56.y, rb56.r + 22, -1.57, -1.57 + 6.283 * clamp(1 - rb56.reviseT / (rb56.reviseMax59 || 2.6), 0, 1)); ctx.stroke();
     ctx.strokeStyle = "#5eead4"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(rb56.x, rb56.y, rb56.r + 34, -1.57, -1.57 + 6.283 * clamp((rb56.reviseDmg || 0) / (rb56.maxhp * 0.04), 0, 1)); ctx.stroke();
+    ctx.beginPath(); ctx.arc(rb56.x, rb56.y, rb56.r + 34, -1.57, -1.57 + 6.283 * clamp((rb56.reviseDmg || 0) / (rb56.maxhp * 0.034), 0, 1)); ctx.stroke();
     hazardLabel("📝集火打断！", rb56.x, rb56.y - rb56.r - 52);
   }
   /* v36 需求堆：纸堆+红斜纹，和预警圈一眼分开（这是已经砸下来的） */
@@ -16379,7 +16891,7 @@ function draw(now) {
       ctx.fillRect(0, -st.wid / 2, st.len * (1 - lfrac), 5);
       ctx.fillRect(0, st.wid / 2 - 5, st.len * (1 - lfrac), 5);
       ctx.restore();
-      hazardLabel("需求车道！离开长条", st.x + Math.cos(st.angle) * st.len * 0.45,
+      hazardLabel("车道！离开", st.x + Math.cos(st.angle) * st.len * 0.45,
         st.y + Math.sin(st.angle) * st.len * 0.45 - st.wid / 2 - 14);
       return;
     }
@@ -16835,6 +17347,45 @@ function draw(now) {
     inkEllipsePath(player.x, player.y, glowR, glowR * 0.94, 777, 16); ctx.fill();
   }
   drawEnemyProjectiles(vx0, vx1, vy0, vy1, now); /* v51 敌弹幕最高层 */
+  /* v57 激光束（最高层）：双眼汇聚成粗束，墨红外焰+金芯+白热中心 */
+  if (bossRef && bossRef.hp > 0 && bossRef.laser57) {
+    var lg57 = laserGeom57(bossRef);
+    var flick57 = 0.9 + Math.sin(now / 24) * 0.1;
+    ctx.lineCap = "round";
+    [[78, "rgba(168,35,26,.30)"], [50, "rgba(216,64,42,.55)"], [27, "rgba(232,163,60,.92)"], [11, "rgba(255,246,220,.98)"]] /* v58 束加粗 */
+      .forEach(function (layer57) {
+        ctx.strokeStyle = layer57[1]; ctx.lineWidth = layer57[0] * flick57;
+        ctx.beginPath(); ctx.moveTo(lg57.ox, lg57.oy); ctx.lineTo(lg57.ex, lg57.ey); ctx.stroke();
+      });
+    [-9, 9].forEach(function (eyeOff57) { /* 两眼细束汇入主束 */
+      ctx.strokeStyle = "rgba(255,120,80,.85)"; ctx.lineWidth = 4.4;
+      ctx.beginPath(); ctx.moveTo(bossRef.x + eyeOff57, bossRef.y - 74);
+      ctx.lineTo(lg57.ox + Math.cos(bossRef.laser57.angle) * 130, lg57.oy + Math.sin(bossRef.laser57.angle) * 130);
+      ctx.stroke();
+      ctx.fillStyle = "#ff6a3a";
+      ctx.beginPath(); ctx.arc(bossRef.x + eyeOff57, bossRef.y - 74, 7.5, 0, 6.283); ctx.fill();
+      ctx.fillStyle = "#fff6dc";
+      ctx.beginPath(); ctx.arc(bossRef.x + eyeOff57, bossRef.y - 74, 3.2, 0, 6.283); ctx.fill();
+    });
+    hazardLabel("👁激光横扫！", bossRef.x, bossRef.y - 132);
+  }
+  /* v57 公文包斩击弧 */
+  for (var fx57i = bossFx57.length - 1; fx57i >= 0; fx57i--) {
+    var fx57 = bossFx57[fx57i];
+    fx57.t += 1 / 60;
+    if (fx57.t >= fx57.dur) { bossFx57.splice(fx57i, 1); continue; }
+    var fp57 = fx57.t / fx57.dur;
+    ctx.save(); ctx.translate(fx57.x, fx57.y);
+    ctx.strokeStyle = "rgba(255,246,220," + (0.95 * (1 - fp57)) + ")";
+    ctx.lineWidth = 13 * (1 - fp57) + 3; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(0, 0, fx57.r * (0.35 + 0.65 * fp57),
+      fx57.angle - 1.25 + fp57 * 1.7, fx57.angle + 0.55 + fp57 * 1.7); ctx.stroke();
+    ctx.strokeStyle = "rgba(216,64,42," + (0.8 * (1 - fp57)) + ")";
+    ctx.lineWidth = 6 * (1 - fp57) + 2;
+    ctx.beginPath(); ctx.arc(0, 0, fx57.r * (0.3 + 0.62 * fp57),
+      fx57.angle - 1.35 + fp57 * 1.7, fx57.angle + 0.45 + fp57 * 1.7); ctx.stroke();
+    ctx.restore();
+  }
   ctx.restore();
 
   /* 主题色全屏叠加（穷人版 LUT）：氛围靠叠加+暗角+暖光圈，HUD 是 DOM 不受影响 */
@@ -18619,12 +19170,42 @@ function drawEnemyBodyForSprite(e, now) {
         ctx.strokeText("点名！", 0, -128);
         ctx.fillStyle = "#c1271b"; ctx.fillText("点名！", 0, -128);
       } else if (e.windup.kind === "fan" || e.windup.kind === "papers") {
-        var wlen = 330 / k, wspread = e.windup.kind === "papers" ? 0.95 : 0.62;
+        var wlen = 360 / k, wspread = 0.95; /* v59 扇形预警与实际扇面一致 */
         ctx.save(); ctx.rotate(e.windup.angle);
         ctx.beginPath(); ctx.moveTo(0, 0);
         ctx.arc(0, 0, wlen, -wspread, wspread); ctx.closePath();
         ctx.fill(); ctx.setLineDash([9, 7]); ctx.stroke(); ctx.setLineDash([]);
         ctx.restore();
+      } else if (e.windup.kind === "lasereye") { /* v57 激光预警：扇区=横扫范围，实线=起始束向 */
+        var sweepTot58 = (e.bossPhase >= 3 ? 2.6 : 2.35); /* v58 扇区加大 */
+        ctx.save(); ctx.translate(0, -70 / k);
+        ctx.rotate(e.windup.angle - (e.windup.sweep57 || 1) * 0.6); /* v58 起扫边=实线，玩家在扇区内侧 */
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 1080 / k, Math.min(0, (e.windup.sweep57 || 1) * sweepTot58),
+          Math.max(0, (e.windup.sweep57 || 1) * sweepTot58));
+        ctx.closePath(); ctx.fill();
+        ctx.setLineDash([10, 8]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = "rgba(255,74,42," + (0.55 + 0.45 * wprog33) + ")";
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([14, 7]); ctx.lineDashOffset = -now / 12;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1500 / k, 0); ctx.stroke(); ctx.setLineDash([]);
+        ctx.restore();
+        ctx.font = "700 21px " + HAND_FONT;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.lineWidth = 4.5; ctx.strokeStyle = "#f4e9cb";
+        ctx.strokeText("激光眼！", 0, -128);
+        ctx.fillStyle = "#c1271b"; ctx.fillText("激光眼！", 0, -128);
+      } else if (e.windup.kind === "recall" || e.windup.kind === "bagchase") {
+        ctx.font = "700 21px " + HAND_FONT;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.lineWidth = 4.5; ctx.strokeStyle = "#f4e9cb";
+        var wtxt57 = e.windup.kind === "recall" ? "滞留回收！" : "拿包追你！";
+        ctx.strokeText(wtxt57, 0, -128);
+        ctx.fillStyle = "#c1271b"; ctx.fillText(wtxt57, 0, -128);
+        if (e.windup.kind === "bagchase") { /* 斩击圈预览 */
+          ctx.strokeStyle = "rgba(193,39,27,.55)"; ctx.lineWidth = 3.4; ctx.setLineDash([14, 9]);
+          ctx.beginPath(); ctx.arc(0, 0, 322 / k, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); /* v58 大斩圈预览 */
+        }
       } else if (e.windup.kind === "ring") {
         ctx.beginPath(); ctx.arc(0, 0, (120 + 150 * wprog33) / k, 0, 6.283);
         ctx.fill(); ctx.setLineDash([10, 7]); ctx.stroke(); ctx.setLineDash([]);
@@ -18642,7 +19223,9 @@ function drawEnemyBodyForSprite(e, now) {
         ctx.lineWidth = 4.5; ctx.strokeStyle = "#f4e9cb";
         var wtxt = e.windup.kind === "case" ? "砸包！" : e.windup.kind === "lane" ? "车道！"
           : e.windup.kind === "smash" ? "砸场子！" : e.windup.kind === "lockzone" ? "锁定！"
-          : e.windup.kind === "banmod" ? "改规则！" : "叫护卫！";
+          : e.windup.kind === "banmod" ? "改规则！"
+          : e.windup.kind === "demand" ? "无理要求！" : e.windup.kind === "reviseheal" ? "改需求！"
+          : e.windup.kind === "debuff" ? "背锅！" : e.windup.kind === "propboom" ? "砸爆道具！" : "叫护卫！";
         ctx.strokeText(wtxt, 0, -128);
         ctx.fillStyle = "#c1271b"; ctx.fillText(wtxt, 0, -128);
       }
@@ -18654,9 +19237,14 @@ function drawEnemyBodyForSprite(e, now) {
     stickLimb(-8, 26, -11 + walk * 0.9, 54, -3, 6.4, flash ? FL : "#2b251c", seed + 1);
     stickLimb(8, 26, 11 - walk * 0.9, 54, 3, 6.4, flash ? FL : "#2b251c", seed + 3);
     feet(-11 + walk * 0.9, 54.6, 1.5); feet(11 - walk * 0.9, 54.6, 1.5);
-    /* 公文包（左手垂着） */
-    stickLimb(-17, -38, -33, 6, -6, 6.4, flash ? FL : "#35302a", seed + 5);
-    ctx.save(); ctx.translate(-36, 16 + Math.sin(e.wob * 2.2) * 2.4); ctx.rotate(0.07);
+    /* 公文包（左手垂着；v57 拿包追你时举过头顶，压力段抖动蓄势） */
+    var bagUp57 = !!(e.bag57 && (e.bag57.stage === "chase" || e.bag57.stage === "pressure" ||
+      e.bag57.stage === "variant_warn" || e.bag57.stage === "variant_slashwind"));
+    var bagShake57 = e.bag57 && e.bag57.stage === "pressure" ? Math.sin(now / 26) * 3.2 : 0;
+    stickLimb(-17, -38, bagUp57 ? -26 + bagShake57 : -33, bagUp57 ? -86 : 6, -6, 6.4, flash ? FL : "#35302a", seed + 5);
+    ctx.save();
+    if (bagUp57) { ctx.translate(-28 + bagShake57, -104 + Math.sin(now / 90) * 2.4); ctx.rotate(-0.32 + bagShake57 * 0.02); ctx.scale(1.45, 1.45); }
+    else { ctx.translate(-36, 16 + Math.sin(e.wob * 2.2) * 2.4); ctx.rotate(0.07); }
     ctx.strokeStyle = "#4a3823"; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(0, -13, 9, Math.PI, 6.283); ctx.stroke();
     ctx.fillStyle = flash ? FL : "#6e4f30";
@@ -18726,6 +19314,15 @@ function drawEnemyBodyForSprite(e, now) {
     inkLinePath(-11, -97 + bobY, 8, -100 + bobY, seed + 18, 1.2); ctx.stroke();
     /* 方框眼镜+空洞眼（二阶段起红眼） */
     eyes2(0, -74, 8.6, 5.6, 6.4, ph >= 2 ? "#c1271b" : null);
+    if ((e.windup && e.windup.kind === "lasereye") || e.laser57) { /* v57 激光眼充能红光 */
+      var eyeGlow57 = e.laser57 ? 1 : clamp01(1 - e.windup.t / e.windup.dur);
+      [-8.6, 8.6].forEach(function (ex57) {
+        ctx.fillStyle = "rgba(255,90,50," + (0.35 + 0.6 * eyeGlow57) + ")";
+        ctx.beginPath(); ctx.arc(ex57, -74 + bobY, 4.5 + 4.5 * eyeGlow57, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "rgba(255,246,220," + (0.5 + 0.5 * eyeGlow57) + ")";
+        ctx.beginPath(); ctx.arc(ex57, -74 + bobY, 2 + 1.8 * eyeGlow57, 0, 6.283); ctx.fill();
+      });
+    }
     ctx.strokeStyle = INK; ctx.lineWidth = 3.4;
     inkRectPath(-16.6, -82.6 + bobY, 15.4, 15, seed + 19, 1.1); ctx.stroke();
     inkRectPath(1.2, -82.6 + bobY, 15.4, 15, seed + 20, 1.1); ctx.stroke();
@@ -19522,12 +20119,42 @@ function drawEnemy(e, now) {
         ctx.strokeText("点名！", 0, -128);
         ctx.fillStyle = "#c1271b"; ctx.fillText("点名！", 0, -128);
       } else if (e.windup.kind === "fan" || e.windup.kind === "papers") {
-        var wlen = 330 / k, wspread = e.windup.kind === "papers" ? 0.95 : 0.62;
+        var wlen = 360 / k, wspread = 0.95; /* v59 扇形预警与实际扇面一致 */
         ctx.save(); ctx.rotate(e.windup.angle);
         ctx.beginPath(); ctx.moveTo(0, 0);
         ctx.arc(0, 0, wlen, -wspread, wspread); ctx.closePath();
         ctx.fill(); ctx.setLineDash([9, 7]); ctx.stroke(); ctx.setLineDash([]);
         ctx.restore();
+      } else if (e.windup.kind === "lasereye") { /* v57 激光预警：扇区=横扫范围，实线=起始束向 */
+        var sweepTot58 = (e.bossPhase >= 3 ? 2.6 : 2.35); /* v58 扇区加大 */
+        ctx.save(); ctx.translate(0, -70 / k);
+        ctx.rotate(e.windup.angle - (e.windup.sweep57 || 1) * 0.6); /* v58 起扫边=实线，玩家在扇区内侧 */
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 1080 / k, Math.min(0, (e.windup.sweep57 || 1) * sweepTot58),
+          Math.max(0, (e.windup.sweep57 || 1) * sweepTot58));
+        ctx.closePath(); ctx.fill();
+        ctx.setLineDash([10, 8]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = "rgba(255,74,42," + (0.55 + 0.45 * wprog33) + ")";
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([14, 7]); ctx.lineDashOffset = -now / 12;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1500 / k, 0); ctx.stroke(); ctx.setLineDash([]);
+        ctx.restore();
+        ctx.font = "700 21px " + HAND_FONT;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.lineWidth = 4.5; ctx.strokeStyle = "#f4e9cb";
+        ctx.strokeText("激光眼！", 0, -128);
+        ctx.fillStyle = "#c1271b"; ctx.fillText("激光眼！", 0, -128);
+      } else if (e.windup.kind === "recall" || e.windup.kind === "bagchase") {
+        ctx.font = "700 21px " + HAND_FONT;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.lineWidth = 4.5; ctx.strokeStyle = "#f4e9cb";
+        var wtxt57 = e.windup.kind === "recall" ? "滞留回收！" : "拿包追你！";
+        ctx.strokeText(wtxt57, 0, -128);
+        ctx.fillStyle = "#c1271b"; ctx.fillText(wtxt57, 0, -128);
+        if (e.windup.kind === "bagchase") { /* 斩击圈预览 */
+          ctx.strokeStyle = "rgba(193,39,27,.55)"; ctx.lineWidth = 3.4; ctx.setLineDash([14, 9]);
+          ctx.beginPath(); ctx.arc(0, 0, 322 / k, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); /* v58 大斩圈预览 */
+        }
       } else if (e.windup.kind === "ring") {
         ctx.beginPath(); ctx.arc(0, 0, (120 + 150 * wprog33) / k, 0, 6.283);
         ctx.fill(); ctx.setLineDash([10, 7]); ctx.stroke(); ctx.setLineDash([]);
@@ -19545,7 +20172,9 @@ function drawEnemy(e, now) {
         ctx.lineWidth = 4.5; ctx.strokeStyle = "#f4e9cb";
         var wtxt = e.windup.kind === "case" ? "砸包！" : e.windup.kind === "lane" ? "车道！"
           : e.windup.kind === "smash" ? "砸场子！" : e.windup.kind === "lockzone" ? "锁定！"
-          : e.windup.kind === "banmod" ? "改规则！" : "叫护卫！";
+          : e.windup.kind === "banmod" ? "改规则！"
+          : e.windup.kind === "demand" ? "无理要求！" : e.windup.kind === "reviseheal" ? "改需求！"
+          : e.windup.kind === "debuff" ? "背锅！" : e.windup.kind === "propboom" ? "砸爆道具！" : "叫护卫！";
         ctx.strokeText(wtxt, 0, -128);
         ctx.fillStyle = "#c1271b"; ctx.fillText(wtxt, 0, -128);
       }
@@ -19557,9 +20186,14 @@ function drawEnemy(e, now) {
     stickLimb(-8, 26, -11 + walk * 0.9, 54, -3, 6.4, flash ? FL : "#2b251c", seed + 1);
     stickLimb(8, 26, 11 - walk * 0.9, 54, 3, 6.4, flash ? FL : "#2b251c", seed + 3);
     feet(-11 + walk * 0.9, 54.6, 1.5); feet(11 - walk * 0.9, 54.6, 1.5);
-    /* 公文包（左手垂着） */
-    stickLimb(-17, -38, -33, 6, -6, 6.4, flash ? FL : "#35302a", seed + 5);
-    ctx.save(); ctx.translate(-36, 16 + Math.sin(e.wob * 2.2) * 2.4); ctx.rotate(0.07);
+    /* 公文包（左手垂着；v57 拿包追你时举过头顶，压力段抖动蓄势） */
+    var bagUp57 = !!(e.bag57 && (e.bag57.stage === "chase" || e.bag57.stage === "pressure" ||
+      e.bag57.stage === "variant_warn" || e.bag57.stage === "variant_slashwind"));
+    var bagShake57 = e.bag57 && e.bag57.stage === "pressure" ? Math.sin(now / 26) * 3.2 : 0;
+    stickLimb(-17, -38, bagUp57 ? -26 + bagShake57 : -33, bagUp57 ? -86 : 6, -6, 6.4, flash ? FL : "#35302a", seed + 5);
+    ctx.save();
+    if (bagUp57) { ctx.translate(-28 + bagShake57, -104 + Math.sin(now / 90) * 2.4); ctx.rotate(-0.32 + bagShake57 * 0.02); ctx.scale(1.45, 1.45); }
+    else { ctx.translate(-36, 16 + Math.sin(e.wob * 2.2) * 2.4); ctx.rotate(0.07); }
     ctx.strokeStyle = "#4a3823"; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(0, -13, 9, Math.PI, 6.283); ctx.stroke();
     ctx.fillStyle = flash ? FL : "#6e4f30";
@@ -19629,6 +20263,15 @@ function drawEnemy(e, now) {
     inkLinePath(-11, -97 + bobY, 8, -100 + bobY, seed + 18, 1.2); ctx.stroke();
     /* 方框眼镜+空洞眼（二阶段起红眼） */
     eyes2(0, -74, 8.6, 5.6, 6.4, ph >= 2 ? "#c1271b" : null);
+    if ((e.windup && e.windup.kind === "lasereye") || e.laser57) { /* v57 激光眼充能红光 */
+      var eyeGlow57 = e.laser57 ? 1 : clamp01(1 - e.windup.t / e.windup.dur);
+      [-8.6, 8.6].forEach(function (ex57) {
+        ctx.fillStyle = "rgba(255,90,50," + (0.35 + 0.6 * eyeGlow57) + ")";
+        ctx.beginPath(); ctx.arc(ex57, -74 + bobY, 4.5 + 4.5 * eyeGlow57, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "rgba(255,246,220," + (0.5 + 0.5 * eyeGlow57) + ")";
+        ctx.beginPath(); ctx.arc(ex57, -74 + bobY, 2 + 1.8 * eyeGlow57, 0, 6.283); ctx.fill();
+      });
+    }
     ctx.strokeStyle = INK; ctx.lineWidth = 3.4;
     inkRectPath(-16.6, -82.6 + bobY, 15.4, 15, seed + 19, 1.1); ctx.stroke();
     inkRectPath(1.2, -82.6 + bobY, 15.4, 15, seed + 20, 1.1); ctx.stroke();
@@ -21067,6 +21710,163 @@ window.__rgDebug = {
     }
     return this.bossSkills();
   },
+  /* v57 甲方三新招探针：状态读数 + 强制出招（只打 Boss 逐招验证用） */
+  v57: function () {
+    var rec = { out: 0, hang: 0, ret: 0 };
+    eprojectiles.forEach(function (ep) { if (ep.kind === "recall57")
+      rec[ep.stage57 === "return" ? "ret" : ep.stage57]++; });
+    return { phase: bossRef ? bossRef.bossPhase : null,
+      laser: bossRef && bossRef.laser57 ? { t: Math.round(bossRef.laser57.t * 10) / 10,
+        angle: Math.round(bossRef.laser57.angle * 100) / 100,
+        rate: Math.round(bossRef.laser57.rate * 100) / 100, dur: bossRef.laser57.dur,
+        stats: bossRef.laser57.stats } : null,
+      scorch: laserScorch58.length,
+      laserStats: bossRef ? bossRef.laserStats57 : null,
+      bag: bossRef && bossRef.bag57 ? { stage: bossRef.bag57.stage, r: bossRef.bag57.r,
+        t: Math.round(bossRef.bag57.t * 100) / 100, dur: Math.round((bossRef.bag57.dur || 0) * 100) / 100,
+        feint: !!bossRef.bag57.feint, variant: bossRef.bag57.variant || "",
+        dist: Math.round(Math.hypot(player.x - bossRef.x, player.y - bossRef.y)) } : null,
+      recall: rec, obstacles: obstacles.length, destroyedRects: destroyedRects57.length,
+      props: mapProps.filter(function (pr) { return pr.kind === "bossprop"; }).length,
+      obstaclePos: obstacleRects().map(function (r) { return { x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) }; }),
+      propPos: mapProps.filter(function (pr) { return pr.kind === "bossprop"; })
+        .map(function (pr) { return { sub: pr.sub, x: Math.round(pr.x), y: Math.round(pr.y) }; }),
+      enemies: enemies.filter(function (o) { return o.hp > 0; }).length,
+      hp: Math.ceil(player.hp), maxhp: player.maxhp, invuln: Math.round(player.invuln * 100) / 100,
+      dodgeCd: Math.round(dodgeCd * 100) / 100, dodgeT: Math.round(dodgeT * 100) / 100,
+      bossPos: bossRef ? { x: Math.round(bossRef.x), y: Math.round(bossRef.y) } : null,
+      playerPos: { x: Math.round(player.x), y: Math.round(player.y) },
+      skills: this.bossSkills() };
+  },
+  forceBossMove57: function (kind) {
+    if (!bossRef || bossRef.hp <= 0) return null;
+    bossRef.bossIntroT = 0; bossRef.phaseInvulnT = 0;
+    bossRef.windup = null; bossRef.chargeState = 0; bossRef.spiralLeft = 0;
+    bossRef.laser57 = null; bossRef.bag57 = null; bossRef.cd57 = {};
+    bossRef.aimedLeft = 0; bossRef.delayed = []; bossRef.comboNext = "";
+    bossRef.moveQueue = [kind]; bossRef.bossT = 0; bossRef.tapT = 99;
+    return kind;
+  },
+  v57ClearAdds: function () { /* 探针隔离：清小怪/传送门/敌弹，只留甲方逐招验 */
+    enemies = enemies.filter(function (o) { return o.type === "boss"; });
+    portals = []; eprojectiles = []; strikes = [];
+    if (bossRef) { bossRef.aimedLeft = 0; bossRef.tapT = 99; }
+    return this.v57();
+  },
+  v57Place: function (dx, dy, hp, invuln) {
+    if (!bossRef) return null;
+    player.x = clamp(bossRef.x + dx, 40, WORLD_W - 40);
+    player.y = clamp(bossRef.y + (dy || 0), 40, WORLD_H - 40);
+    player.vx = 0; player.vy = 0;
+    if (hp !== undefined) player.hp = hp;
+    player.invuln = invuln || 0; shield = 0;
+    updateCamera(0, true); lastHud = ""; updateHUD();
+    return this.v57();
+  },
+  /* v59 全招升级探针：状态读数 + 逐招强制（含改规则招） */
+  v59: function () {
+    var rec = { out: 0, hang: 0, ret: 0 };
+    eprojectiles.forEach(function (ep) { if (ep.kind === "recall57")
+      rec[ep.stage57 === "return" ? "ret" : ep.stage57]++; });
+    return { version: "v59", state: state, phase: bossRef ? bossRef.bossPhase : null,
+      bossHpFrac: bossRef ? Math.round(bossRef.hp / bossRef.maxhp * 1000) / 1000 : null,
+      bossT: bossRef ? Math.round(bossRef.bossT * 100) / 100 : null,
+      windup: bossRef && bossRef.windup ? bossRef.windup.kind : null,
+      comboNext: bossRef ? bossRef.comboNext || "" : null,
+      aimedLeft: bossRef ? bossRef.aimedLeft : null,
+      spiralLeft: bossRef ? bossRef.spiralLeft : null,
+      chargeState: bossRef ? bossRef.chargeState : null,
+      delayed: bossRef ? bossRef.delayed.map(function (d) { return d.kind; }) : [],
+      debuffs: Object.keys(clientDebuffs).map(function (id) {
+        return { id: id, t: Math.round(clientDebuffs[id].t * 10) / 10 }; }),
+      demand: bossDemand ? { kind: bossDemand.kind, t: Math.round(bossDemand.t * 10) / 10,
+        prog: Math.round(bossDemand.prog * 100) / 100, need: bossDemand.need } : null,
+      reviseT: bossRef ? Math.round((bossRef.reviseT || 0) * 10) / 10 : null,
+      bossLock: bossLock ? { r: bossLock.r, t: Math.round(bossLock.t * 10) / 10 } : null,
+      disabledMod: disabledMod ? { id: disabledMod.id, t: Math.round(disabledMod.t * 10) / 10 } : null,
+      chainOrder: chainOrder.slice(), bossRuleT: Math.round(bossRuleT * 100) / 100,
+      bag: bossRef && bossRef.bag57 ? { stage: bossRef.bag57.stage, variant: bossRef.bag57.variant || "",
+        feinted: !!bossRef.bag57.feinted59, dist: Math.round(Math.hypot(player.x - bossRef.x, player.y - bossRef.y)) } : null,
+      laser: bossRef && bossRef.laser57 ? { rate: Math.round(bossRef.laser57.rate * 100) / 100,
+        dur: bossRef.laser57.dur, stats: bossRef.laser57.stats } : null,
+      recall: rec, eprojectiles: eprojectiles.length,
+      strikes: strikes.map(function (st) { return st.kind || "bolt"; }),
+      zones: bossZones.length, obstacles: obstacles.length,
+      adds: enemies.filter(function (o) { return o.type !== "boss" && o.hp > 0; }).length,
+      portals: portals.length,
+      hp: Math.ceil(player.hp), maxhp: player.maxhp, gold: gold,
+      invuln: Math.round(player.invuln * 100) / 100,
+      dodgeCd: Math.round(dodgeCd * 100) / 100,
+      bossPos: bossRef ? { x: Math.round(bossRef.x), y: Math.round(bossRef.y) } : null,
+      playerPos: { x: Math.round(player.x), y: Math.round(player.y) },
+      skills: this.bossSkills() };
+  },
+  v60: function () { /* v60 冲刺窗口封顶探针：当前/上一窗口累计与封顶次数 */
+    var w = dashWin60 || dashWinLast60;
+    return { version: "v60", state: state, phase: bossRef ? bossRef.bossPhase : null,
+      chargeState: bossRef ? bossRef.chargeState : null,
+      dashChain: bossRef ? bossRef.dashChain : null,
+      winOpen: !!dashWin60,
+      win: w ? { dealt: w.dealt, cap: w.cap, hits: w.hits, capped: w.capped,
+        capFrac: player.maxhp ? Math.round(w.cap / player.maxhp * 1000) / 1000 : null } : null,
+      ringBullets: eprojectiles.filter(function (ep) { return ep.win60; }).length,
+      windup: bossRef && bossRef.windup ? { kind: bossRef.windup.kind,
+        t: Math.round(bossRef.windup.t * 100) / 100 } : null,
+      bag: bossRef && bossRef.bag57 ? { stage: bossRef.bag57.stage, r: bossRef.bag57.r,
+        t: Math.round(bossRef.bag57.t * 100) / 100, dur: Math.round((bossRef.bag57.dur || 0) * 100) / 100 } : null,
+      laser: bossRef && bossRef.laser57 ? { angle: Math.round(bossRef.laser57.angle * 1000) / 1000,
+        rate: Math.round(bossRef.laser57.rate * 100) / 100, dir: bossRef.laser57.dir } : null,
+      demand: bossDemand ? { kind: bossDemand.kind, x: Math.round(bossDemand.x), y: Math.round(bossDemand.y),
+        r: bossDemand.r, t: Math.round(bossDemand.t * 10) / 10 } : null,
+      lock: bossLock ? { x: Math.round(bossLock.x), y: Math.round(bossLock.y), r: bossLock.r } : null,
+      energy: Math.round(energy),
+      zonesPos: bossZones.map(function (z) { return { x: Math.round(z.x), y: Math.round(z.y), r: z.r }; }),
+      bullets: eprojectiles.filter(function (ep) {
+          return dist2(ep.x, ep.y, player.x, player.y) < 560 * 560; })
+        .sort(function (p, q) { return dist2(p.x, p.y, player.x, player.y) - dist2(q.x, q.y, player.x, player.y); })
+        .slice(0, 24).map(function (ep) { return { x: Math.round(ep.x), y: Math.round(ep.y),
+          vx: Math.round(ep.vx || 0), vy: Math.round(ep.vy || 0), kind: ep.kind || "" }; }),
+      strikes: strikes.map(function (st) { return { x: Math.round(st.x), y: Math.round(st.y),
+        r: st.r, t: Math.round((st.t || 0) * 100) / 100, kind: st.kind || "bolt" }; }),
+      addsPos: enemies.filter(function (o) { return o.type !== "boss" && o.hp > 0; })
+        .sort(function (p, q) { return dist2(p.x, p.y, player.x, player.y) - dist2(q.x, q.y, player.x, player.y); })
+        .slice(0, 10).map(function (o) { return { x: Math.round(o.x), y: Math.round(o.y), r: o.r }; }),
+      bossPos: bossRef ? { x: Math.round(bossRef.x), y: Math.round(bossRef.y) } : null,
+      playerPos: { x: Math.round(player.x), y: Math.round(player.y) },
+      dodgeCd: Math.round(dodgeCd * 100) / 100, blanks: blanks, shield: Math.round(shield),
+      hp: Math.ceil(player.hp), maxhp: player.maxhp,
+      bossHp: bossRef ? Math.ceil(bossRef.hp) : null,
+      bossMaxhp: bossRef ? bossRef.maxhp : null,
+      playTime: Math.round(playTime * 10) / 10,
+      skills: this.bossSkills() };
+  },
+  forceBossMove59: function (kind) { /* 隔离逐招：清叠层状态后强制出招 */
+    if (!bossRef || bossRef.hp <= 0) return null;
+    dashWin60 = null; dashWinLast60 = null; /* v60 探针隔离清窗口 */
+    bossRef.bossIntroT = 0; bossRef.phaseInvulnT = 0;
+    bossRef.windup = null; bossRef.chargeState = 0; bossRef.spiralLeft = 0;
+    bossRef.laser57 = null; bossRef.bag57 = null; bossRef.cd57 = {};
+    bossRef.aimedLeft = 0; bossRef.delayed = []; bossRef.comboNext = "";
+    bossRef.reviseT = 0; bossRef.reviseCd56 = 0; bossRef.banCd = 0; bossRef.enrageT = 0;
+    bossDemand = null; demandCd56 = 0; clientDebuffs = {}; renderDebuffBar();
+    bossLock = null; disabledMod = null;
+    bossRef.moveQueue = [kind]; bossRef.bossT = 0; bossRef.tapT = 99;
+    bossRef.citeT = 99; bossRuleT = 99;
+    return kind;
+  },
+  forceBossRule59: function (kind) { /* 朝令夕改/截止线是改规则计时招，单独强制 */
+    if (!bossRef || bossRef.hp <= 0) return null;
+    bossRef.bossIntroT = 0; bossRef.phaseInvulnT = 0; bossRef.citeT = 99;
+    if (kind === "deadlinelane") {
+      bossRef.hp = Math.min(bossRef.hp, bossRef.maxhp * 0.3);
+      bossRef.bossPhase = 3; bossRef.ruleFlip59 = true; /* 下一 tick 翻为 false=截止线 */
+    } else {
+      bossRef.hp = bossRef.maxhp * 0.6; bossRef.bossPhase = 2; /* 探针：精确压到二阶段血线 */
+      bossRef.ruleFlip59 = false;
+    }
+    bossRuleT = 0.01;
+    return kind;
+  },
   v56: function () {
     return { toasts: document.querySelectorAll(".utoast").length, toastN: unlockToastN56,
       debuffs: Object.keys(clientDebuffs), demand: bossDemand ? bossDemand.kind : null,
@@ -21392,7 +22192,7 @@ window.__rgDebug = {
    主路径：复制文本发给 funana；可选：GitHub 预填 Issue（公开、需登录，点 Submit 才算发出）。
    只附游戏数据，不收集个人信息；本机列表存 localStorage。打开/关闭不改 state，不丢局。 */
 (function () {
-  var FB_KEY = "rg-feedback-v1", FB_VERSION = "v56";
+  var FB_KEY = "rg-feedback-v1", FB_VERSION = "v60";
   var FB_CATS = ["不好玩", "太难", "太简单", "卡顿", "bug", "武器", "怪物", "Boss", "其他"];
   var fbCat = "其他", fbRating = 0;
   function fbEl(id) { return document.getElementById(id); }
